@@ -467,8 +467,8 @@ static void ctrl_disable(void)
 		__lcd_clr_ena(); /* Smart lcd and TVE mode only support quick disable */
 	else {
 		int cnt;
-		/* when CPU main freq is 336MHz,wait for 16ms */
-		cnt = 336000 * 16;
+		/* when CPU main freq is 336MHz,wait for 30ms */
+		cnt = 528000 * 30;
 		__lcd_set_dis(); /* regular disable */
 		//__lcd_clr_ena();
 		while(!__lcd_disable_done() && cnt) {
@@ -1893,7 +1893,8 @@ static int jz4760_fb_suspend(struct platform_device *pdev, pm_message_t state)
 	printk("%s(): called.\n", __func__);
 
 	screen_off();
-	ctrl_disable();
+	//ctrl_disable();
+	__lcd_clr_ena();
 
 	__cpm_stop_lcd();
 
@@ -1910,13 +1911,8 @@ static int jz4760_fb_resume(struct platform_device *pdev)
 	printk("%s(): called.\n", __func__);
 
 	__cpm_start_lcd();
-
-	__gpio_set_pin(GPIO_DISP_OFF_N);
-	__lcd_special_on();
+	screen_on();
 	__lcd_set_ena();
-	mdelay(200);
-
-	__lcd_set_backlight_level(cfb->backlight_level);
 
 	return 0;
 }

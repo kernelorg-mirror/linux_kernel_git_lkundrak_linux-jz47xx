@@ -113,7 +113,7 @@ static void jz_mmc_set_ios(struct mmc_host *mmc, struct mmc_ios *ios)
 {
 	struct jz_mmc_host *host = mmc_priv(mmc);
 	struct jz_mmc_functions *functions = host->plat->driver_data;
-	void *dev;
+	//void *dev;
 
 	if(!functions) {
 //		printk("%s: functions is NULL!\n", __FUNCTION__);
@@ -126,11 +126,11 @@ static void jz_mmc_set_ios(struct mmc_host *mmc, struct mmc_ios *ios)
 
 	switch(ios->power_mode) {
 	case MMC_POWER_ON:
-		host->plat->power_on((struct device *)dev);
+		host->plat->power_on(NULL);
 		host->cmdat |= CMDAT_INIT;
 		break;
 	case MMC_POWER_OFF:
-		host->plat->power_off((struct device *)dev);
+		host->plat->power_off(NULL);
 		break;
 	default:
 		break;
@@ -177,7 +177,9 @@ static int jz_mmc_probe(struct platform_device *pdev)
 	struct resource *memres = NULL;
 	struct resource *dmares = NULL;
 	int i;
+#ifndef USE_DMA_DESC
 	int ret = 0;
+#endif
 
 	if (pdev == NULL) {
 		printk(KERN_ERR "%s: pdev is NULL\n", __func__);
@@ -233,13 +235,16 @@ static int jz_mmc_probe(struct platform_device *pdev)
 	host->memres = memres;
 	host->dmares = dmares;
 	host->imask = 0xffff;
+#ifndef USE_DMA_DESC
 	host->sg_cpu =
 		dma_alloc_coherent(&pdev->dev, PAGE_SIZE, &host->sg_dma,
 				   GFP_KERNEL);
+
 	if (!host->sg_cpu) {
 		ret = -ENOMEM;
 		goto out;
 	}
+#endif
 	spin_lock_init(&host->lock);
 
 	/*
@@ -277,9 +282,11 @@ static int jz_mmc_probe(struct platform_device *pdev)
 	return 0;
 
 out:
+#ifndef USE_DMA_DESC
 	if (host->sg_cpu)
 		dma_free_coherent(&pdev->dev, PAGE_SIZE,
 				  host->sg_cpu, host->sg_dma);
+#endif
 	return -1;
 }
 
@@ -304,43 +311,44 @@ static int jz_mmc_remove(struct platform_device *pdev)
 	return 0;
 }
 
+#ifdef CONFIG_PM
 static int jz_mmc_suspend(struct platform_device *dev, pm_message_t state)
 {
 	struct mmc_host *mmc = platform_get_drvdata(dev);
 	struct jz_mmc_host *host = mmc_priv(mmc);
 	int ret = 0;
 
+	host->sleeping = 1;
+
 	printk("enter jz_mmc_suspend......\n");
 	if (mmc) {
-
-		if (host->plat->detect_pin)
-			enable_irq_wake(host->plat->detect_pin);
-
 		if (mmc->card && mmc->card->type != MMC_TYPE_SDIO) {
 			ret = mmc_suspend_host(mmc, state);
 		}
 
 	}
+	printk("leave jz_mmc_suspend......\n");
 	return ret;
 }
 
+extern int jz_mmc_detect(struct jz_mmc_host *host, int from_resuming);
 static int jz_mmc_resume(struct platform_device *dev)
 {
 	struct mmc_host *mmc = platform_get_drvdata(dev);
-//	struct jz_mmc_host *host = mmc_priv(mmc);
-	int ret = 0;
+	struct jz_mmc_host *host = mmc_priv(mmc);
 
 	printk("enter jz_mmc_resume......\n");
 	if (mmc) {
-		if (mmc->card && mmc->card->type != MMC_TYPE_SDIO) {
-			ret = mmc_resume_host(mmc);
-			//disable_irq_wake(host->plat->detect_pin);
-		}
-
+		if ( (mmc->card == NULL) || (mmc->card->type != MMC_TYPE_SDIO) )
+			jz_mmc_detect(host, 1);
 	}
 
-	return ret;
+	return 0;
 }
+#else
+#define jz_mmc_suspend      NULL
+#define jz_mmc_resume       NULL
+#endif
 
 static struct platform_driver jz_mmc0_driver = {
 	.probe = jz_mmc_probe,

@@ -294,8 +294,8 @@ static struct platform_device jz_i2c1_device = {
 };
 
 static struct platform_device rtc_device = {
-	.name = "jz_rtc",
-	.id = 0,
+	.name		= "jz4760-rtc",
+	.id		= -1,
 };
 
 /* All */

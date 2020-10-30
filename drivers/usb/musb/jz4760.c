@@ -1,3 +1,5 @@
+#ifndef __JZ4760_C__
+#define __JZ4760_C__
 /*
  * Author: River <zwang@ingenic.cn>
  */
@@ -166,6 +168,7 @@ static void jz_musb_set_vbus(struct musb *musb, int is_on)
 #define GPIO_OTG_ID_PIN		__GPIO('E', 2)
 #endif
 
+#define OTG_HOTPLUG_PIN         __GPIO('E', 19)
 #define GPIO_OTG_ID_IRQ		(IRQ_GPIO_0 + GPIO_OTG_ID_PIN)
 #define GPIO_OTG_STABLE_JIFFIES 10
 
@@ -204,12 +207,18 @@ static void do_otg_id_pin_state(struct musb *musb)
 
 	if (pin) {
 		/* B */
-		__gpio_as_irq_fall_edge(GPIO_OTG_ID_PIN);
+#ifdef CONFIG_USB_MUSB_PERIPHERAL_HOTPLUG
+			__gpio_unmask_irq(OTG_HOTPLUG_PIN);
+#endif
+			__gpio_as_irq_fall_edge(GPIO_OTG_ID_PIN);
 	} else {
-
 		/* A */
-		if (is_otg_enabled(musb))
+		if (is_otg_enabled(musb)) {
+#ifdef CONFIG_USB_MUSB_PERIPHERAL_HOTPLUG
+			__gpio_mask_irq(OTG_HOTPLUG_PIN); // otg's host mode not support hotplug
+#endif
 			__gpio_as_irq_rise_edge(GPIO_OTG_ID_PIN);
+		}
 	}
 
 	return;
@@ -291,3 +300,5 @@ int musb_platform_exit(struct musb *musb)
 
 	return 0;
 }
+
+#endif

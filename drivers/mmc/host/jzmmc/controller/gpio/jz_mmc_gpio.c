@@ -12,45 +12,14 @@
 
 #define	TRY_TIME	10
 #define	RETRY_TIME	50
-//#define CARD_REINSERT_DURATTION	(5 * HZ)
-//static unsigned long msmsdcc_irqtime = 0;
 
-#if 0
-static irqreturn_t jz_mmc_detect_irq(int irq, void *devid)
-{
-	struct jz_mmc_host *host = (struct jz_mmc_host *) devid;
-
-	printk("jz-mmc: card detect interrupt raised!!! check status......\n");
-
-	if (!host->plat->status) {
-		mmc_detect_change(host->mmc, 50);
-		return IRQ_HANDLED;
-	}
-
-	if (host->plat->status(mmc_dev(host->mmc))) { /* card detected */
-		host->eject = 0;
-		host->plat->plug_change(CARD_INSERTED);
-	} else {
-		host->eject = 1;
-		host->plat->plug_change(CARD_REMOVED);
-	}
-
-	if (host->eject ^ host->oldstat) {
-		mmc_detect_change(host->mmc, 50);
-	}
-
-	host->oldstat = host->eject;
-
-	return IRQ_HANDLED;
-}
-#else
 static void jiq_de_quiver(struct work_struct *ptr){
 	struct jz_mmc_host *host = container_of(ptr, struct jz_mmc_host, gpio_jiq_work);
 	unsigned int time_to_try, i, tmp, counter = 0, result = 1;
-	unsigned long duration;
 
-	if (!host->plat->status) {
+	if (unlikely(!host->plat->status)) { /* NEVER */
 		mmc_detect_change(host->mmc, 0);
+		atomic_inc(&host->detect_refcnt);
 		return;
 	}
 
@@ -88,37 +57,60 @@ static void jiq_de_quiver(struct work_struct *ptr){
 	}
 
 stable:
-	if (host->eject ^ host->oldstat) {
-		/* Delay the process for Card re-insert */
-		//duration = jiffies - msmsdcc_irqtime;
+	/* oldstat: 1 -- eject, 0 -- inserted */
+	/* eject: 1 -- eject, 0 -- inserted */
 
-		//if ((!(host->eject)) && (duration < CARD_REINSERT_DURATTION)) {
-		//	duration = CARD_REINSERT_DURATTION - duration;
-		//} else {
-		//	duration = 0;
-		//}
-
-		mmc_detect_change(host->mmc, 50);
-		//msmsdcc_irqtime = jiffies;
-		if (host->eject)
-			wake_up_interruptible(&host->msc_wait_queue);
+	if ( (0 == host->oldstat) && (0 == host->eject) && host->sleeping) {
+		mmc_resume_host(host->mmc);
 	}
 
+	if ( (0== host->oldstat) && (1 == host->eject) ) {
+		if (host->sleeping) {
+			mmc_resume_host(host->mmc);
+		} else {
+			mmc_detect_change(host->mmc, 50);
+		}
+
+		wake_up_interruptible(&host->msc_wait_queue);
+	}
+
+	if ( (1 == host->oldstat) && (0 == host->eject) ) {
+		mmc_detect_change(host->mmc, 50);
+	}
+
+	host->sleeping = 0;
 	host->oldstat = host->eject;
+
+	atomic_inc(&host->detect_refcnt);
+}
+
+int jz_mmc_detect(struct jz_mmc_host *host, int from_resuming) {
+	int ret = 0;
+
+	disable_irq_nosync(host->plat->status_irq);
+
+	if (!atomic_dec_and_test(&host->detect_refcnt)) {
+		atomic_inc(&host->detect_refcnt);
+		return 0;
+	}
+
+	printk("jz-msc%d: detect card......\n", host->pdev_id);
+
+	if (from_resuming)
+		schedule_timeout(HZ / 2); /* 500ms, wait for MMC Block module resuming*/
+
+	ret = schedule_delayed_work( &(host->gpio_jiq_work), HZ / 100); /* 10ms, a little time */
+
+	return ret;
 }
 
 static irqreturn_t jz_mmc_detect_irq(int irq, void *devid)
 {
-	struct jz_mmc_host *host = (struct jz_mmc_host *) devid;
-
-	printk("jz-msc%d: detect card......\n", host->pdev_id);
-	disable_irq_nosync(host->plat->status_irq);
-
-	schedule_work( &(((struct jz_mmc_host *) devid)->gpio_jiq_work) );
+	printk("enter jz_mmc_detect_irq ......\n");
+	jz_mmc_detect((struct jz_mmc_host *) devid, 0);
 
 	return IRQ_HANDLED;
 }
-#endif
 
 static int jz_mmc_gpio_init(struct jz_mmc_host *host, struct platform_device *pdev)
 {
@@ -141,9 +133,10 @@ static int jz_mmc_gpio_init(struct jz_mmc_host *host, struct platform_device *pd
 
 		device_init_wakeup(&pdev->dev, 1);
 
-#if 1
-		INIT_WORK(&(host->gpio_jiq_work), jiq_de_quiver);
-#endif
+		INIT_DELAYED_WORK(&(host->gpio_jiq_work), jiq_de_quiver);
+
+		atomic_set(&host->detect_refcnt, 1);
+		host->sleeping = 0;
 
 		// Check if there were any card present
 		if (host->plat->status) {

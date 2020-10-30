@@ -15,7 +15,7 @@
 #include <linux/resource.h>
 
 #include <asm/jzsoc.h>
-
+#include <../sound/oss/jz_audio.h>
 
 #include <asm/jzmmc/jz_mmc_platform_data.h>
 
@@ -247,7 +247,29 @@ static struct platform_device jz_i2c_device = {
 	.resource       = jz_i2c_resources,
 };
 
+//////////////////////////////////////////////////////////
+#define SND(num, desc) { .name = desc, .id = num } 
+static struct snd_endpoint snd_endpoints_list[] = { 
+ SND(0, "HANDSET"), 
+ SND(1, "SPEAKER"), 
+ SND(2, "HEADSET"), 
+ 
+}; 
+#undef SND 
+   
+static struct jz_snd_endpoints vogue_snd_endpoints = { 
+      .endpoints = snd_endpoints_list, 
+      .num = ARRAY_SIZE(snd_endpoints_list), 
+}; 
 
+static struct platform_device vogue_snd_device = { 
+    .name = "mixer", 
+    .id = -1, 
+    .dev = { 
+      .platform_data = &vogue_snd_endpoints, 
+    }, 
+}; 
+///////////////////////////////////////////////////////////
 
 /* All */
 static struct platform_device *jz_platform_devices[] __initdata = {
@@ -256,10 +278,13 @@ static struct platform_device *jz_platform_devices[] __initdata = {
 	&jz_usb_gdt_device,
 	//	&jz_mmc_device,
 	&jz_i2c_device,
+	&vogue_snd_device,
 };
 
+extern void __init board_i2c_init(void);
 static int __init jz_platform_init(void)
 {
+	board_i2c_init();
 	board_msc_init();
 	return platform_add_devices(jz_platform_devices, ARRAY_SIZE(jz_platform_devices));
 }

@@ -40,7 +40,7 @@ MAKETOOLS = #mipsel-linux-
 
 CC=$(MAKETOOLS)gcc
 
-COMMONLINKS = yaffs_ecc.c
+COMMONLINKS = yaffs_ecc.c bch4bit_n8_encoder.c bch4bit_n8_global.c
 COMMONOBJS = $(COMMONLINKS:.c=.o)
 
 ifeq ($(CONFIG_YAFFS_ECC_RS), y)

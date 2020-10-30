@@ -3,7 +3,7 @@
  *
  * Support functions for the JZ4760 internal DMA channels.
  * No-descriptor transfer only.
- * Descriptor transfer should also call jz_request_dma() to get a free 
+ * Descriptor transfer should also call jz_request_dma() to get a free
  * channel and call jz_free_dma() to free the channel. And driver should
  * build the DMA descriptor and setup the DMA channel by itself.
  *
@@ -47,7 +47,7 @@
  */
 
 struct jz_dma_chan jz_dma_table[MAX_DMA_NUM] = {
-	{ dev_id: DMA_ID_BCH_ENC, },	/* DMAC0 channel 0, reserved for BCH */
+	{ dev_id: -1, },	/* DMAC0 channel 0, reserved for BCH */
 	{ dev_id: -1, },		/* DMAC0 channel 1 */
 	{ dev_id: -1, },		/* DMAC0 channel 2 */
 	{ dev_id: -1, },		/* DMAC0 channel 3 */
@@ -70,10 +70,6 @@ static const struct {
 	unsigned int dma_mode;
 	unsigned int dma_source;
 } dma_dev_table[DMA_ID_MAX] = {
-	{0, DMA_AUTOINIT, DMAC_DRSR_RS_EXT}, /* External request with DREQn */
-	{0x18000000, DMA_AUTOINIT, DMAC_DRSR_RS_NAND}, /* NAND request */
-	{CPHYSADDR(BCH_DR), DMA_8BIT_TX_CMD | DMA_MODE_WRITE, DMAC_DRSR_RS_BCH_ENC},
-	{CPHYSADDR(BCH_DR), DMA_8BIT_TX_CMD | DMA_MODE_WRITE, DMAC_DRSR_RS_BCH_DEC},
 	{0, DMA_AUTOINIT, DMAC_DRSR_RS_AUTO},
 //	{CPHYSADDR(TSSI_FIFO), DMA_32BIT_RX_CMD | DMA_MODE_READ, DMAC_DRSR_RS_TSSIIN},
 	{CPHYSADDR(UART3_TDR), DMA_8BIT_TX_CMD | DMA_MODE_WRITE, DMAC_DRSR_RS_UART3OUT},
@@ -86,7 +82,7 @@ static const struct {
 	{CPHYSADDR(UART0_RDR), DMA_8BIT_RX_CMD | DMA_MODE_READ, DMAC_DRSR_RS_UART0IN},
 	{CPHYSADDR(SSI_DR(0)), DMA_32BIT_TX_CMD | DMA_MODE_WRITE, DMAC_DRSR_RS_SSI0OUT},
 	{CPHYSADDR(SSI_DR(0)), DMA_32BIT_RX_CMD | DMA_MODE_READ, DMAC_DRSR_RS_SSI0IN},
-	
+
 	/*spdif used */
 	//{CPHYSADDR(SPDIF_FIFO), DMA_16BIT_TX_CMD | DMA_MODE_WRITE, DMAC_DRSR_RS_AICOUT},
 	/*aic unpack used*/
@@ -535,7 +531,7 @@ void jz_set_oss_dma(unsigned int dmanr, unsigned int mode, unsigned int audio_fm
 			chan->mode &= ~DMAC_DCMD_DAI;
 		} else
 			printk("oss_dma_burst_mode() just supports DMA_MODE_READ or DMA_MODE_WRITE!\n");
-		
+
 		REG_DMAC_DCMD(chan->io) = chan->mode & ~DMA_MODE_MASK;
 		REG_DMAC_DRSR(chan->io) = chan->source;
 		break;
@@ -569,7 +565,7 @@ void jz_set_alsa_dma(unsigned int dmanr, unsigned int mode, unsigned int audio_f
 			chan->mode &= ~DMAC_DCMD_DAI;
 		} else
 			printk("alsa_dma_burst_mode() just supports DMA_MODE_READ or DMA_MODE_WRITE!\n");
-		
+
 		REG_DMAC_DCMD(chan->io) = chan->mode & ~DMA_MODE_MASK;
 		REG_DMAC_DRSR(chan->io) = chan->source;
 		break;
@@ -788,7 +784,7 @@ void dma_desc_test(void)
 	desc->dsadr = dma_src_phys_addr + 8192;	/* DMA source address */
 	desc->dtadr = dma_dst_phys_addr + 8192;	/* DMA target address */
 	desc->ddadr = (next << 24) + 256;    /* size: 256*16 bytes = 4096 bytes */
-	
+
 	desc++;
 	next = (dma_desc_phys_addr + 4*(sizeof(jz_dma_desc))) >> 4;
 

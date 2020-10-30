@@ -24,7 +24,7 @@
 #include <asm/reboot.h>
 
 #include <asm/jzsoc.h>
-
+#include <linux/i2c.h>
 #include <asm/jzmmc/jz_mmc_platform_data.h>
 
 void __init board_msc_init(void);
@@ -199,6 +199,24 @@ struct jz_mmc_platform_data apus_tf_data = {
 	.bus_width      = 4,
 #endif
 };
+
+static struct i2c_board_info lepus_i2c0_devs[] __initdata = {
+	{
+		I2C_BOARD_INFO("cm3511", 0x30),
+	},
+	{
+		I2C_BOARD_INFO("ov3640", 0x3c),
+	},
+	{
+		I2C_BOARD_INFO("ov7690", 0x21),
+	},
+	{
+	},
+};
+
+void __init board_i2c_init(void) {
+	i2c_register_board_info(0, lepus_i2c0_devs, ARRAY_SIZE(lepus_i2c0_devs));
+}
 
 static void __init board_cpm_setup(void)
 {

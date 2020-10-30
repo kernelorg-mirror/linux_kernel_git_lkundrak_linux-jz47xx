@@ -90,8 +90,8 @@ void i2c_jz_setclk(struct i2c_client *client,unsigned long i2cclk)
 		jz4760_i2c_speed[client_cnt].speed      = 400;
 	}
 
-	printk("Device 0x%2x with i2c speed:%dK\n",jz4760_i2c_speed[client_cnt].slave_addr,
-	       jz4760_i2c_speed[client_cnt].speed );
+	//printk("Device 0x%2x with i2c speed:%dK\n",jz4760_i2c_speed[client_cnt].slave_addr,
+	//       jz4760_i2c_speed[client_cnt].speed );
 
 	client_cnt++;
 }
@@ -240,46 +240,46 @@ Set_fclk_err:
 
 static int i2c_set_clk(int i2c_clk, int I2C_ID)
 {
-	int dev_clk = cpm_get_clock(CGU_PCLK);
-	int count = 0;
+	int dev_clk_khz = cpm_get_clock(CGU_PCLK) / 1000;
+	int cnt_high = 0;	/* HIGH period count of the SCL clock */
+	int cnt_low = 0;	/* LOW period count of the SCL clock */
+	int cnt_period = 0;	/* period count of the SCL clock */
 
-	if (i2c_clk < 0 || i2c_clk > 400)
+	if (i2c_clk <= 0 || i2c_clk > 400)
 		goto Set_clk_err;
 
-	count = dev_clk/(i2c_clk*1000) - 23;
-	if (count < 0)
-		goto Set_clk_err;
+	cnt_period = dev_clk_khz / i2c_clk;
+	if (i2c_clk <= 100) {
+		/* i2c standard mode, the min LOW and HIGH period are 4700 ns and 4000 ns */
+		cnt_high = (cnt_period * 4000) / (4700 + 4000);
+	} else {
+		/* i2c fast mode, the min LOW and HIGH period are 1300 ns and 600 ns */
+		cnt_high = (cnt_period * 600) / (1300 + 600);
+	}
+
+	cnt_low = cnt_period - cnt_high;
 
 	if (i2c_clk <= 100) {
 		REG_I2C_CTRL(I2C_ID) = 0x43 | i2c_ctrl_rest[I2C_ID];      /* standard speed mode*/
-		if (count%2 == 0) {
-			REG_I2C_SHCNT(I2C_ID) = count/2 + 6 - 5;
-			REG_I2C_SLCNT(I2C_ID) = count/2 + 8 + 5;
-		} else {
-			REG_I2C_SHCNT(I2C_ID) = count/2 + 6 -5;
-			REG_I2C_SLCNT(I2C_ID) = count/2 + 8 +5 + 1;
-		}
+		REG_I2C_SHCNT(I2C_ID) = I2CSHCNT_ADJUST(cnt_high);
+		REG_I2C_SLCNT(I2C_ID) = I2CSLCNT_ADJUST(cnt_low);
 	} else {
 		REG_I2C_CTRL(I2C_ID) = 0x45 | i2c_ctrl_rest[I2C_ID];       /* high speed mode*/
-		if (count%2 == 0) {
-			REG_I2C_FHCNT(I2C_ID) = count/2 + 6;
-			REG_I2C_FLCNT(I2C_ID) = count/2 + 8;
-		} else {
-			REG_I2C_FHCNT(I2C_ID) = count/2 + 6;
-			REG_I2C_FLCNT(I2C_ID) = count/2 + 8 + 1;
-		}
+		REG_I2C_FHCNT(I2C_ID) = I2CFLCNT_ADJUST(cnt_high);
+		REG_I2C_FLCNT(I2C_ID) = I2CFLCNT_ADJUST(cnt_low);
 	}
-	/* printk("i2c controler %d speed:%d\n",I2C_ID,i2c_speed[I2C_ID]); */
+
 	return 0;
 
 Set_clk_err:
 
-	printk("i2c set sclk faild,i2c_clk=%d,dev_clk=%d.\n",i2c_clk,dev_clk);
+	printk("i2c set sclk faild,i2c_clk=%d KHz,dev_clk=%dKHz.\n", i2c_clk, dev_clk_khz);
 	return -1;
 }
 
 static void i2c_set_target(unsigned char address,int I2C_ID)
 {
+
 	while (!__i2c_txfifo_is_empty(I2C_ID) || __i2c_master_active(I2C_ID));
 	REG_I2C_TAR(I2C_ID) = address;  /* slave id needed write only once */
 }
@@ -293,13 +293,13 @@ static void i2c_init_as_master(int I2C_ID,unsigned char device)
 	for (i = 0; i < I2C_CLIENT_NUM; i++) {
 		if(device == jz4760_i2c_speed[i].slave_addr) {
 			i2c_set_clk(jz4760_i2c_speed[i].speed,I2C_ID);
-			printk("----------------------Device 0x%2x with i2c speed:%dK\n",jz4760_i2c_speed[i].slave_addr,
-			       jz4760_i2c_speed[i].speed );
+			/* printk("-----Device 0x%2x with i2c speed:%dK\n",jz4760_i2c_speed[i].slave_addr,
+			   jz4760_i2c_speed[i].speed ); */
 			break;
 		}
 	}
 	if (i == I2C_CLIENT_NUM) {
-		printk("+++++++++++++++++++++++++++++++i2c speed 100K.\n");
+		/* printk("+++++++++++++++++++++++++++++++i2c speed 100K.\n"); */
 		i2c_set_clk(100,I2C_ID);
 	}
 	REG_I2C_INTM(I2C_ID) = 0x0; /*mask all interrupt*/
@@ -310,7 +310,7 @@ static void i2c_init_as_master(int I2C_ID,unsigned char device)
 static int xfer_read(unsigned char device, unsigned char *buf,
 		     int length, struct jz_i2c *i2c)
 {
-	int timeout,r_i = 0;
+	int timeout,timeout_1,r_i = 0;
 	int I2C_ID = i2c->id;
 
 #if defined(CONFIG_TOUCHSCREEN_JZ_MT4D)
@@ -335,8 +335,10 @@ static int xfer_read(unsigned char device, unsigned char *buf,
 	      	goto R_timeout;
 	}
 
-       	while (r_cnt[I2C_ID]) {
-		while (!(REG_I2C_STA(I2C_ID) & I2C_STA_RFNE)) {
+       	timeout = TIMEOUT;
+	while (r_cnt[I2C_ID] && --timeout) {
+	        timeout_1 = TIMEOUT;
+		while ((!(REG_I2C_STA(I2C_ID) & I2C_STA_RFNE)) && (--timeout_1)) {
 			if ((cmd_flag[I2C_ID] == -1) ||
 			    (REG_I2C_INTST(I2C_ID) & I2C_INTST_TXABT) ||
 			    REG_I2C_TXABRT(I2C_ID)) {
@@ -391,7 +393,8 @@ static int xfer_write(unsigned char device, unsigned char *buf,
 	cmd_flag[I2C_ID] = 0;
 	REG_I2C_INTM(I2C_ID) = 0x10;
 
-	while (cmd_flag[I2C_ID] != 2){
+	timeout = TIMEOUT;
+	while ((cmd_flag[I2C_ID] != 2) && (timeout--)) {
 		if (cmd_flag[I2C_ID] == -1){
 			w_i = 1;
 			goto W_dev_err;

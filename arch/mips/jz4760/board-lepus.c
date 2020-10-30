@@ -25,7 +25,7 @@
 #include <asm/jzsoc.h>
 #include <linux/i2c.h>
 #include <asm/jzmmc/jz_mmc_platform_data.h>
-
+#include <linux/ft5x0x_ts.h>
 extern void (*jz_timer_callback)(void);
 extern int __init jz_add_msc_devices(unsigned int controller, struct jz_mmc_platform_data *plat);
 
@@ -70,20 +70,16 @@ struct wakeup_key_s {
 /* add wakeup keys here */
 static struct wakeup_key_s wakeup_key[] = {
 	{
-		.gpio = GPIO_HOME,
-		.active_low = ACTIVE_LOW_HOME,
+		.gpio = GPIO_POWER_ON,
+		.active_low = ACTIVE_LOW_WAKE_UP,
 	},
 	{
-		.gpio = GPIO_BACK,
-		.active_low = ACTIVE_LOW_BACK,
+		.gpio = MSC0_HOTPLUG_PIN,
+		.active_low = ACTIVE_LOW_MSC0_CD,
 	},
 	{
-		.gpio = GPIO_ENDCALL,
-		.active_low = ACTIVE_LOW_ENDCALL,
-	},
-	{
-		.gpio = GPIO_ADKEY_INT,
-		.active_low = ACTIVE_LOW_ADKEY,
+		.gpio = MSC1_HOTPLUG_PIN,
+		.active_low = ACTIVE_LOW_MSC1_CD,
 	},
 };
 
@@ -93,22 +89,11 @@ static void wakeup_key_setup(void)
 	int num = sizeof(wakeup_key) / sizeof(wakeup_key[0]);
 
 	for(i = 0; i < num; i++) {
-#if 0
 		if(wakeup_key[i].active_low)
 			__gpio_as_irq_fall_edge(wakeup_key[i].gpio);
 		else
 			__gpio_as_irq_rise_edge(wakeup_key[i].gpio);
-#endif
 
-#if 1
-        /* Because GPIO_VOLUMUP, GPIO_VOLUMDOWN and GPIO_MENU are boot_sel pins, and
-           resuming from sleep is implemented by reseting, the values of boot_sel pins
-           will be read at this time to determine boot method. So system couldn't be
-           waken by these keys. */
-        __gpio_as_input(GPIO_MENU);
-        __gpio_as_input(GPIO_VOLUMEDOWN);
-        __gpio_as_input(GPIO_VOLUMEUP);
-#endif
 		__gpio_ack_irq(wakeup_key[i].gpio);
 		__gpio_unmask_irq(wakeup_key[i].gpio);
 		__intc_unmask_irq(IRQ_GPIO0 - (wakeup_key[i].gpio/32));  /* unmask IRQ_GPIOn */
@@ -430,6 +415,9 @@ static void __init board_gpio_setup(void)
 	 */
 }
 
+static struct ft5x0x_ts_platform_data ft5x0x_ts_pdata = {
+	        .intr = GPIO_TS_I2C_INT,
+};
 static struct i2c_board_info lepus_i2c0_devs[] __initdata = {
 	{
 		I2C_BOARD_INFO("cm3511", 0x30),
@@ -439,6 +427,11 @@ static struct i2c_board_info lepus_i2c0_devs[] __initdata = {
 	},
 	{
 		I2C_BOARD_INFO("ov7690", 0x21),
+	},
+	{
+	        I2C_BOARD_INFO(FT5X0X_NAME, 0x38),
+	       .irq = GPIO_TS_I2C_IRQ,
+	       .platform_data = &ft5x0x_ts_pdata,
 	},
 	{
 	},

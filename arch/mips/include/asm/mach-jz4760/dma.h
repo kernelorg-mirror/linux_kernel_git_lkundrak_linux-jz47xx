@@ -60,11 +60,7 @@ typedef struct {
 
 /* DMA Device ID's follow */
 enum {
-	DMA_ID_EXT = 0,		/* External request with DREQn */
-	DMA_ID_NAND,		/* NAND DMA request */
-	DMA_ID_BCH_ENC,		/* BCH Encoding DMA request */
-	DMA_ID_BCH_DEC,		/* BCH Decoding DMA request */
-	DMA_ID_AUTO,		/* Auto-request */
+	DMA_ID_AUTO = 0,		/* Auto-request */
 //	DMA_ID_TSSI_RX,		/* TSSI receive fifo full request */
 	DMA_ID_UART3_TX,	/* UART3 transmit-fifo-empty request */
 	DMA_ID_UART3_RX,	/* UART3 receve-fifo-full request */
@@ -99,7 +95,7 @@ enum {
 #define DMA_MODE_MASK	0x3
 
 struct jz_dma_chan {
-	int dev_id;	/* DMA ID: this channel is allocated if >=0, free otherwise */ 
+	int dev_id;	/* DMA ID: this channel is allocated if >=0, free otherwise */
 	unsigned int io;        /* DMA channel number */
 	const char *dev_str;    /* string describes the DMA channel */
 	int irq;                /* DMA irq number */

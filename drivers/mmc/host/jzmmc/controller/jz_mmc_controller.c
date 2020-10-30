@@ -118,7 +118,7 @@ int controller_register(struct jz_mmc_controller *controller, struct jz_mmc_host
 
 	host->plat->driver_data = &(controller->functions);
 
-	struct jz_mmc_functions *functions = host->plat->driver_data;
+	// struct jz_mmc_functions *functions = host->plat->driver_data;
 
 //	printk("%s: host->plat->driver_data->set_clock = %x\n", __FUNCTION__, functions->set_clock);
 

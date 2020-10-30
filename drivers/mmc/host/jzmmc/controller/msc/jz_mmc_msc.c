@@ -21,26 +21,118 @@
 
 #define MSC_STAT_ERR_BITS 0x3f
 
-#if 0
-#define TRACE_CMD_NUM MMC_SWITCH
+#if 1
+
+static int jzmmc_trace_level = 0;
+static int jzmmc_trace_cmd_code = -1;
+static int jzmmc_trace_data_len = -1;
+module_param(jzmmc_trace_level, int, 0644);
+module_param(jzmmc_trace_cmd_code, int, 0644);
+module_param(jzmmc_trace_data_len, int, 0644);
+
 #define TRACE_CMD_REQ()							\
 	({								\
-		if ( (TRACE_CMD_NUM == -1) || (TRACE_CMD_NUM == cmd->opcode) ) \
-			printk("execute_cmd: opcode = %d cmdat = %#0x arg = %#0x data_flags = %#0x\n", \
-			       cmd->opcode, cmdat, cmdarg,		\
-			       host->curr.data ? host->curr.data->flags : 0); \
+		if (jzmmc_trace_level & 0x1)				\
+			if ( (jzmmc_trace_cmd_code == -1) || (jzmmc_trace_cmd_code == cmd->opcode) ) \
+				printk("%s:     execute_cmd: opcode = %d cmdat = %#0x arg = %#0x data_flags = %#0x\n", \
+				       mmc_hostname(host->mmc), cmd->opcode, cmdat, cmdarg, \
+				       host->curr.data ? host->curr.data->flags : 0); \
 	})
 
 #define TRACE_CMD_RES()							\
 	({								\
-		if ( (TRACE_CMD_NUM == -1) || (TRACE_CMD_NUM == cmd->opcode) ) \
-			printk("cmd done: r_type = %d resp[0] = %#0x err = %d state = %#0x\n", \
-			       host->curr.r_type, cmd->resp[0], cmd->error, \
-			       REG_MSC_STAT(host->pdev_id));		\
+		if (jzmmc_trace_level & 0x1)				\
+			if ( (jzmmc_trace_cmd_code == -1) || (jzmmc_trace_cmd_code == cmd->opcode) ) \
+				printk("%s:     cmd done: r_type = %d resp[0] = %#0x err = %d state = %#0x\n", \
+				       mmc_hostname(host->mmc), host->curr.r_type, cmd->resp[0], cmd->error, \
+				       REG_MSC_STAT(host->pdev_id));	\
+	})
+
+#define TRACE_DATA_REQ()						\
+	({								\
+		if ( (jzmmc_trace_level & 0x2) && host->curr.data ) {	\
+			if ((jzmmc_trace_data_len == -1) ||		\
+			    (jzmmc_trace_data_len == host->curr.data->blksz * host->curr.data->blocks) ) \
+				printk("%s:     blksz %d blocks %d flags %08x "	\
+				       "tsac %d ms nsac %d\n",		\
+				       mmc_hostname(host->mmc), host->curr.data->blksz, \
+				       host->curr.data->blocks, host->curr.data->flags, \
+				       host->curr.data->timeout_ns / 1000000, \
+				       host->curr.data->timeout_clks); \
+		}							\
+	})
+
+#define TRACE_DATA_DONE()						\
+	({								\
+		if (jzmmc_trace_level & 0x2)				\
+			if ((jzmmc_trace_data_len == -1) ||		\
+			    (jzmmc_trace_data_len == data->blksz * data->blocks) ) \
+				printk("%s:     stat = 0x%08x error = %d bytes_xfered = %d stop = %p\n", \
+				       mmc_hostname(host->mmc), stat, data->error, \
+				       data->bytes_xfered, host->curr.mrq->stop); \
 	})
 #else
 #define TRACE_CMD_REQ() do {  } while(0)
 #define TRACE_CMD_RES() do {  } while(0)
+#define TRACE_DATA_REQ() do {  } while(0)
+#define TRACE_DATA_DONE() do {  } while(0)
+#endif
+
+//#define DEBUG 1
+
+#ifdef DEBUG
+static void jz_mmc_dump_register(int msc_id) {
+	printk("***** mmc%d registers *****\n",msc_id);
+	printk("\tREG_MSC_STRPCL(%d) = 0x%08x\n", msc_id, REG_MSC_STRPCL(msc_id));
+	printk("\tREG_MSC_STAT(%d) = 0x%08x\n", msc_id, REG_MSC_STAT(msc_id));
+	printk("\tREG_MSC_CLKRT(%d) = 0x%08x\n", msc_id, REG_MSC_CLKRT(msc_id));
+	printk("\tREG_MSC_CMDAT(%d) = 0x%08x\n", msc_id, REG_MSC_CMDAT(msc_id));
+	printk("\tREG_MSC_RESTO(%d) = 0x%08x\n", msc_id, REG_MSC_RESTO(msc_id));
+	printk("\tREG_MSC_RDTO(%d) = 0x%08x\n", msc_id, REG_MSC_RDTO(msc_id));
+	printk("\tREG_MSC_BLKLEN(%d) = 0x%08x\n", msc_id, REG_MSC_BLKLEN(msc_id));
+	printk("\tREG_MSC_NOB(%d) = 0x%08x\n", msc_id, REG_MSC_NOB(msc_id));
+	printk("\tREG_MSC_SNOB(%d) = 0x%08x\n", msc_id, REG_MSC_SNOB(msc_id));
+	printk("\tREG_MSC_IMASK(%d) = 0x%08x\n", msc_id, REG_MSC_IMASK(msc_id));
+	printk("\tREG_MSC_IREG(%d) = 0x%08x\n", msc_id, REG_MSC_IREG(msc_id));
+	printk("\tREG_MSC_CMD(%d) = 0x%08x\n", msc_id, REG_MSC_CMD(msc_id));
+	printk("\tREG_MSC_ARG(%d) = 0x%08x\n", msc_id, REG_MSC_ARG(msc_id));
+	printk("\tREG_MSC_RES(%d) = 0x%08x\n", msc_id, REG_MSC_RES(msc_id));
+	printk("\tREG_MSC_RXFIFO(%d) = 0x%08x\n", msc_id, REG_MSC_RXFIFO(msc_id));
+	printk("\tREG_MSC_TXFIFO(%d) = 0x%08x\n", msc_id, REG_MSC_TXFIFO(msc_id));
+	printk("\tREG_MSC_LPM(%d) = 0x%08x\n", msc_id, REG_MSC_LPM(msc_id));
+}
+
+static struct timer_list debug_timer;
+#define DEBUG_INTERVAL HZ/2
+
+static void debug_func(unsigned long arg) {
+	int msc_id = (int)arg;
+	jz_mmc_dump_register(msc_id);
+
+	debug_timer.expires += DEBUG_INTERVAL;
+
+	add_timer(&debug_timer);
+}
+
+static void start_debug_timer(int msc_id) {
+	static int dbg_tm_need_init = 1;
+
+	if (dbg_tm_need_init) {
+		dbg_tm_need_init = 0;
+		init_timer(&debug_timer);
+		debug_timer.function = debug_func;
+	}
+
+	debug_timer.expires = jiffies + DEBUG_INTERVAL;
+	debug_timer.data = (unsigned long)msc_id;
+
+	add_timer(&debug_timer);
+}
+
+static void stop_debug_timer(int msc_id __attribute((unused))) {
+	del_timer_sync(&debug_timer);
+}
+
 #endif
 
 void jz_mmc_set_clock(struct jz_mmc_host *host, int rate);
@@ -81,7 +173,7 @@ void jz_mmc_set_clock(struct jz_mmc_host *host, int rate)
 	*/
 
 	// Cause there is only ONE devider in CPM, the clock must only <= 24MHz
-#ifndef CONFIG_SOC_JZ4750
+#if !defined(CONFIG_SOC_JZ4750) && !defined(CONFIG_SOC_JZ4750D)
 #if 0
 	if (rate > SD_CLOCK_FAST) {
 		cpm_set_clock(CGU_MSCCLK, 48 * 1000 * 1000);
@@ -255,11 +347,15 @@ void jz_mmc_data_start(struct jz_mmc_host *host)
 	struct mmc_data *data = host->curr.data;
 	unsigned int nob = data->blocks;
 	unsigned int block_size = data->blksz;
-	//unsigned int *buf = 0;
-	//int count;
-	int unaligned_front, unaligned_behind, tail;
 	int channel;
-	int mode, i;
+	int mode;
+#ifndef USE_DMA_DESC
+	int i;
+	int j = 0;
+	int ds = 4;
+	struct scatterlist *sgentry;
+#endif
+
 
 	if (data->flags & MMC_DATA_WRITE) {
 		channel = host->dma.txchannel;
@@ -281,131 +377,35 @@ void jz_mmc_data_start(struct jz_mmc_host *host)
 	    dma_map_sg(mmc_dev(host->mmc), data->sg, data->sg_len,
 		       host->dma.dir);
 
-	for (i = 0; i < host->dma.len; i++) {
-		host->sg_cpu[i].dtadr = sg_dma_address(&data->sg[i]);
-		host->sg_cpu[i].dcmd = sg_dma_len(&data->sg[i]);
+#ifdef USE_DMA_DESC
+	jz_mmc_start_scatter_dma(channel, host, data->sg, host->dma.len, mode);
+#ifdef DEBUG
+	start_debug_timer(host->pdev_id);
+#endif
+#else
+	j = 0;
+	for_each_sg(data->sg, sgentry, host->dma.len, i) {
+		host->sg_cpu[j].dtadr = sg_dma_address(sgentry);
+		host->sg_cpu[j].dcmd = sg_dma_len(sgentry);
+		dma_cache_wback_inv((unsigned long)CKSEG0ADDR(sg_dma_address(sgentry) + data->sg->offset),
+				    host->sg_cpu[j].dcmd);
 
-		unaligned_front = host->sg_cpu[i].dtadr & (DMA_TS - 1);                             // bytes
-		unaligned_behind = (host->sg_cpu[i].dtadr + host->sg_cpu[i].dcmd) & (DMA_TS - 1);   // byte
+		if ((likely(host->sg_cpu[j].dcmd % 32 == 0)))
+			ds = 32; /* 32 byte */
+		else if (host->sg_cpu[j].dcmd % 16 == 0)
+			ds = 16; /* 16 byte */
+		else
+			ds = 4; /* default to 4 byte */
 
-		if((int)(host->sg_cpu[i].dcmd - unaligned_front) > DMA_TS) {
 
+		/* FIXME: bug here!!!!! wait for current dma done, then next sg */
+		jz_mmc_start_dma(channel, host->sg_cpu[j].dtadr,
+				 host->sg_cpu[j].dcmd, mode, ds);
 
-			if(unaligned_front == 0 && unaligned_behind == 0) {
+		j++;
 
-				/*
-				dma_cache_wback_inv((unsigned long)
-						    CKSEG0ADDR(sg_dma_address(data->sg)) +
-						    data->sg->offset,
-						    host->sg_cpu[i].dcmd);
-				*/
-				dma_cache_wback_inv((unsigned long)CKSEG0ADDR(host->sg_cpu[i].dtadr),
-						    host->sg_cpu[i].dcmd);
-
-				jz_mmc_start_dma(channel, host->sg_cpu[i].dtadr,
-						 host->sg_cpu[i].dcmd, mode, DMA_TS);
-
-				host->flag_cp = 0;
-
-			} else {
-				/*
-				printk("%s: addr unaligned\n", __FUNCTION__);
-				printk("host->sg_cpu[i].dtadr = %x\n", host->sg_cpu[i].dtadr);
-				printk("host->sg_cpu[i].dcmd = %d\n", host->sg_cpu[i].dcmd);
-				printk("unaligned_front = %d\n", unaligned_front);
-				printk("unaligned_behind = %d\n", unaligned_behind);
-				*/
-
-				memset(host->dma_buf, 0, 4096);
-				tail = host->sg_cpu[i].dcmd % DMA_TS;
-
-				if(tail) {
-					if(mode == DMA_MODE_READ) {
-
-						dma_cache_inv((unsigned long)host->dma_buf, host->sg_cpu[i].dcmd);
-
-						jz_mmc_receive_dma(host, channel, CPHYSADDR(MSC_RXFIFO(host->pdev_id)),
-								 CPHYSADDR(host->dma_buf), host->sg_cpu[i].dcmd / DMA_TS,
-								   (tail + 3) / 4);
-
-						host->flag_cp = 1;
-
-/*
-						dma_cache_inv((unsigned long)CKSEG0ADDR(host->sg_cpu[i].dtadr),
-								    host->sg_cpu[i].dcmd);
-						jz_mmc_start_dma(channel, host->sg_cpu[i].dtadr, host->sg_cpu[i].dcmd,
-								 mode, 4);
-
-						host->flag_cp = 0;
-*/
-
-					} else {
-
-						memcpy(host->dma_buf, (void *)CKSEG0ADDR(host->sg_cpu[i].dtadr),
-						     host->sg_cpu[i].dcmd);
-
-						dma_cache_wback_inv((unsigned long)host->dma_buf, host->sg_cpu[i].dcmd);
-
-						jz_mmc_send_dma(host, channel, CPHYSADDR(host->dma_buf),
-								CPHYSADDR(MSC_TXFIFO(host->pdev_id)),
-								host->sg_cpu[i].dcmd / DMA_TS, (tail + 3) / 4);
-/*
-						dma_cache_wback_inv((unsigned long)CKSEG0ADDR(host->sg_cpu[i].dtadr),
-								    host->sg_cpu[i].dcmd);
-						jz_mmc_start_dma(channel, host->sg_cpu[i].dtadr, host->sg_cpu[i].dcmd,
-								 mode, 4);
-*/
-						host->flag_cp = 0;
-					}
-				} else {
-					if(mode == DMA_MODE_READ) {
-/*
-						printk("host->sg_cpu[i].dtadr = %x\n", host->sg_cpu[i].dtadr);
-						printk("unaligned_front = %d\n", unaligned_front);
-						printk("unaligned_behind = %d\n", unaligned_behind);
-						printk("host->sg_cpu[i].dcmd = %d\n", host->sg_cpu[i].dcmd);
-*/
-						dma_cache_inv((unsigned long)host->dma_buf, host->sg_cpu[i].dcmd);
-
-						jz_mmc_start_dma(channel, CPHYSADDR(host->dma_buf), host->sg_cpu[i].dcmd,
-								 mode, DMA_TS);
-
-						host->flag_cp = 1;
-
-					} else {
-						memcpy(host->dma_buf, (void *)CKSEG1ADDR(host->sg_cpu[i].dtadr),
-						       host->sg_cpu[i].dcmd);
-
-						dma_cache_wback_inv((unsigned long)host->dma_buf, host->sg_cpu[i].dcmd);
-
-						jz_mmc_start_dma(channel, CPHYSADDR(host->dma_buf), host->sg_cpu[i].dcmd,
-								 mode, DMA_TS);
-
-						host->flag_cp = 0;
-					}
-				}
-
-			}
-		} else {
-
-			if(mode == DMA_MODE_READ) {
-				dma_cache_inv((unsigned long)CKSEG0ADDR(host->sg_cpu[i].dtadr), host->sg_cpu[i].dcmd);
-				jz_mmc_start_dma(channel, host->sg_cpu[i].dtadr, host->sg_cpu[i].dcmd, mode, 4);
-
-				host->flag_cp = 0;
-			} else {
-				memset(host->dma_buf, 0, 4096);
-				memcpy(host->dma_buf, (void *)CKSEG1ADDR(host->sg_cpu[i].dtadr),
-				       host->sg_cpu[i].dcmd);
-
-				dma_cache_wback_inv((unsigned long)host->dma_buf, host->sg_cpu[i].dcmd);
-
-				jz_mmc_start_dma(channel, CPHYSADDR(host->dma_buf), host->sg_cpu[i].dcmd, mode, 4);
-
-				host->flag_cp = 0;
-			}
-		}
 	}
+#endif
 }
 #else
 
@@ -492,9 +492,9 @@ static void jz_mmc_execute_cmd(struct jz_mmc_host *host, struct mmc_command *cmd
 {
 	u32 timeout = 0x7fffff;
 	unsigned int stat;
-	int err;
 	unsigned int stat_err_bits = 0;
 	u32 cmdarg = 0;
+	int err = 0;
 
 	WARN_ON(host->curr.cmd != NULL);
 	host->curr.cmd = cmd;
@@ -559,6 +559,9 @@ static void jz_mmc_execute_cmd(struct jz_mmc_host *host, struct mmc_command *cmd
 		REG_MSC_ARG(host->pdev_id) = cmd->arg;
 
 	/* Set command */
+#ifdef USE_DMA_BUSRT_64
+	cmdat |= MSC_CMDAT_RTRG_EQUALT_16;
+#endif
 	REG_MSC_CMDAT(host->pdev_id) = cmdat;
 
 	TRACE_CMD_REQ();
@@ -608,17 +611,15 @@ static void jz_mmc_execute_cmd(struct jz_mmc_host *host, struct mmc_command *cmd
 		}
 	}
 
-	//timeout = 0x3fffff;
-	//while ( timeout-- && ((stat = REG_MSC_STAT(host->pdev_id)) & MSC_STAT_CLK_EN))
-		;
-	//if (timeout == 0)
-	//	printk("the clock never stopped!!!\n");
-	//stat |= stat_err_bits;
-	//printk("ireg = %#0x stat = %#0x timeout = %#0x\n", REG_MSC_IREG(host->pdev_id), REG_MSC_STAT(host->pdev_id), timeout);
-	//printk("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n");
-	//printk("ireg = %#0x stat = %#0x\n", REG_MSC_IREG(host->pdev_id), REG_MSC_STAT(host->pdev_id));
-	//if (MMC_APP_CMD == cmd->opcode)
-	//	udelay(100);
+	TRACE_DATA_REQ();
+#ifndef USE_DMA
+	if (host->curr.data) {
+		if (host->curr.data->flags & MMC_DATA_READ)
+			jz_mmc_receive_pio(host);
+		else
+			jz_mmc_send_pio(host);
+	}
+#endif
 	jz_mmc_cmd_done(host, stat);
 
 #ifdef USE_DMA
@@ -627,24 +628,22 @@ static void jz_mmc_execute_cmd(struct jz_mmc_host *host, struct mmc_command *cmd
 			jz_mmc_data_start(host);
 
 		/* in case that the controller never raise interrupt(May be there are some problem, isn't it?), we must finish the request here!!! */
-		//err = wait_event_interruptible(host->msc_wait_queue, ((host->msc_ack) & (!host->eject)));
 		err = wait_event_interruptible_timeout(host->msc_wait_queue, ((host->msc_ack) | host->eject), 2 * HZ);
 		if(err == -ERESTARTSYS) {
 			printk("err == -ERESTARTSYS\n");
-
 			host->curr.mrq->cmd->error = -ENOMEDIUM;
 			jz_mmc_finish_request(host, host->curr.mrq);
 		}
-
 	}
 #else
-
+#if 0
 	if (host->curr.data) {
 		if (host->curr.data->flags & MMC_DATA_READ)
 			jz_mmc_receive_pio(host);
 		else
 			jz_mmc_send_pio(host);
 	}
+#endif
 #endif
 
 }
@@ -659,6 +658,10 @@ static int jz_mmc_data_done(struct jz_mmc_host *host)
 	if (!data)
 		return 0;
 
+#ifdef DEBUG
+	stop_debug_timer(host->pdev_id);
+#endif
+
 	stat = REG_MSC_STAT(host->pdev_id);
 	stat_err_bits = stat & MSC_STAT_ERR_BITS;
 
@@ -672,18 +675,6 @@ static int jz_mmc_data_done(struct jz_mmc_host *host)
 			printk("PRG_DONE not done!!!\n");
 		REG_MSC_IREG(host->pdev_id) = MSC_IREG_PRG_DONE;	/* clear status */
 	}
-
-#if 1
-	if(host->flag_cp) {
-
-		//memcpy((unsigned long)CKSEG0ADDR(sg_dma_address(data->sg)) +
-		//      data->sg->offset, host->dma_buf,
-		//       host->sg_cpu[0].dcmd);
-
-		memcpy((void *)CKSEG1ADDR(host->sg_cpu[0].dtadr), host->dma_buf, host->sg_cpu[0].dcmd);
-
-	}
-#endif
 
 	dma_unmap_sg(mmc_dev(host->mmc), data->sg, host->dma.len,
 		     host->dma.dir);
@@ -703,7 +694,7 @@ static int jz_mmc_data_done(struct jz_mmc_host *host)
 		printk("jz-msc%d: MMC/SD/SDIO CRC error, MMC_STAT 0x%x, cmd=%d\n",
 		       host->pdev_id, stat,
 		       host->curr.mrq? host->curr.mrq->cmd->opcode : -1);
-		data->error = -EILSEQ;
+		//data->error = -EILSEQ;
 	}
 	/*
 	 * There appears to be a hardware design bug here.  There seems to
@@ -716,7 +707,9 @@ static int jz_mmc_data_done(struct jz_mmc_host *host)
 	else
 		data->bytes_xfered = 0;
 
-	jz_mmc_disable_irq(host, MSC_IMASK_DATA_TRAN_DONE);
+	TRACE_DATA_DONE();
+
+	// jz_mmc_disable_irq(host, MSC_IMASK_DATA_TRAN_DONE);
 
 	host->curr.data = NULL;
 	if (host->curr.mrq->stop) {
@@ -745,48 +738,18 @@ static irqreturn_t jz_mmc_irq(int irq, void *devid)
 	unsigned int ireg = 0;
 	int handled = 0;
 
-#if 1
 	ireg = REG_MSC_IREG(host->pdev_id);
 
 	if (ireg) {
-
-		//if(host->curr.data)
-		//	handled = 1;
-
 		if (ireg & MSC_IREG_DATA_TRAN_DONE) {
-			//REG_MSC_IREG(host->pdev_id) = MSC_IREG_DATA_TRAN_DONE;
 			jz_mmc_disable_irq(host, MSC_IMASK_DATA_TRAN_DONE);
 			//schedule_work( &(((struct jz_mmc_host *) devid)->msc_jiq_work) );
 			queue_work(host->msc_work_queue, &(((struct jz_mmc_host *) devid)->msc_jiq_work));
-			//host->msc_ack = 1;
-			//wake_up_interruptible(&host->msc_wait_queue);
 			handled = 1;
 		}
 	}
 
 	return IRQ_RETVAL(handled);
-#endif
-
-#if 0
-	ireg = REG_MSC_IREG(host->pdev_id);
-
-	if (ireg) {
-
-		if (ireg & MSC_IREG_DATA_TRAN_DONE) {
-			REG_MSC_IREG(host->pdev_id) = MSC_IREG_DATA_TRAN_DONE;
-			//while (!(REG_MSC_STAT(host->pdev_id) & MSC_STAT_PRG_DONE)) ;
-			//	REG_MSC_IREG(host->pdev_id) = MSC_STAT_PRG_DONE;
-			jz_mmc_disable_irq(host, MSC_IMASK_DATA_TRAN_DONE);
-
-			handled |= jz_mmc_data_done(host);
-
-			host->msc_ack = 1;
-			wake_up_interruptible(&host->msc_wait_queue);
-		}
-	}
-
-	return IRQ_RETVAL(handled);
-#endif
 }
 
 static int jz_mmc_msc_init(struct jz_mmc_host *host)
@@ -796,7 +759,7 @@ static int jz_mmc_msc_init(struct jz_mmc_host *host)
 	jz_mmc_reset(host);
 	// __msc_start_clk(host->pdev_id);
 	REG_MSC_LPM(host->pdev_id) = 0x1;	// Low power mode
-	REG_MSC_RDTO(host->pdev_id) = 0xffff;
+	REG_MSC_RDTO(host->pdev_id) = 0xffffffff;
 
 	host->msc_ack = 0;
 	init_waitqueue_head(&host->msc_wait_queue);

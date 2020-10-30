@@ -458,7 +458,7 @@ asmlinkage void plat_irq_dispatch(void)
 
 
 	if (!(intc_ipr0 || intc_ipr1))	return;
-
+#if 0
 	if (intc_ipr0) {
 		irq = ffs(intc_ipr0) - 1;
 		intc_ipr0 &= ~(1<<irq);
@@ -467,6 +467,29 @@ asmlinkage void plat_irq_dispatch(void)
 		intc_ipr1 &= ~(1<<irq);
 		irq += 32;
 	}
+#endif
+#if 1
+	if (!(intc_ipr0 & 3)) {
+		if (intc_ipr0) {
+			irq = fls(intc_ipr0) - 1;
+			intc_ipr0 &= ~(1<<irq);
+		} else {
+			irq = fls(intc_ipr1) - 1;
+			intc_ipr1 &= ~(1<<irq);
+			irq += 32;
+		}
+	} else  {
+		if (intc_ipr0 & 2) {
+
+			irq = 1;
+			intc_ipr0 &= ~(1<<irq);
+		} else {
+
+			irq = 0;
+			intc_ipr0 &= ~(1<<irq);
+		}
+	}
+#endif
 
 	if ((irq >= IRQ_GPIO5) && (irq <= IRQ_GPIO0)) {
 		group = IRQ_GPIO0 - irq;

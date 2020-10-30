@@ -13,13 +13,6 @@
 
 #include <asm/jzmmc/jz_mmc_host.h>
 
-#define DMA_TS 32 // ONLY BYTE
-
-// No 64 byte in jz4760dmac.h
-#define DMAC_DCMD_DS_64BYTE	(5 << DMAC_DCMD_DS_BIT)
-
-#define DMAC_DCMD_DS(x) (x == 32? DMAC_DCMD_DS_32BYTE:DMAC_DCMD_DS_64BYTE)
-
 struct jz_mmc_dma {
 
 	int (*init) (struct jz_mmc_host *);
@@ -28,12 +21,9 @@ struct jz_mmc_dma {
 
 int jz_mmc_dma_register(struct jz_mmc_dma *dma);
 
-void jz_mmc_start_dma(int chan, unsigned long phyaddr, int count, int mode, int ts);
+void jz_mmc_start_dma(int chan, unsigned long phyaddr, int count, int mode, int ds);
 
-void jz_mmc_send_dma(struct jz_mmc_host *host, int chan, unsigned long srcaddr,
-			unsigned long taraddr, int al_count, int unal_count);
-	
-void jz_mmc_receive_dma(struct jz_mmc_host *host, int chan, unsigned long srcaddr,
-			unsigned long taraddr, int al_count, int unal_count);
+void jz_mmc_start_scatter_dma(int chan, struct jz_mmc_host *host,
+			      struct scatterlist *sg, unsigned int sg_len, int mode);
 
 #endif /* __JZ_MMC_DMA_H__ */

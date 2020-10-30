@@ -15,6 +15,11 @@
 #include <asm/jzsoc.h>
 
 #define USE_DMA
+#define USE_DMA_DESC
+#ifdef CONFIG_SOC_JZ4760
+#define USE_DMA_BUSRT_64
+#endif
+
 
 #define MMC_CLOCK_SLOW    400000      /* 400 kHz for initial setup */
 #define MMC_CLOCK_FAST  20000000      /* 20 MHz for maximum for normal operation */
@@ -30,12 +35,14 @@
 
 #define SZ_4K                           0x00001000
 
+#ifndef USE_DMA_DESC
 typedef struct jzsoc_dma_desc {
-	volatile u32 ddadr;	/* Points to the next descriptor + flags */
-	volatile u32 dsadr;	/* DSADR value for the current transfer */
-	volatile u32 dtadr;	/* DTADR value for the current transfer */
-	volatile u32 dcmd;	/* DCMD value for the current transfer */
+        volatile u32 ddadr;     /* Points to the next descriptor + flags */
+        volatile u32 dsadr;     /* DSADR value for the current transfer */
+        volatile u32 dtadr;     /* DTADR value for the current transfer */
+        volatile u32 dcmd;      /* DCMD value for the current transfer */
 } jzsoc_dma_desc;
+#endif
 
 struct jz_mmc_curr_req {
 	struct mmc_request	*mrq;
@@ -47,17 +54,27 @@ struct jz_mmc_curr_req {
 struct jz_mmc_host {
 	struct mmc_host *mmc;
 	spinlock_t lock;
+#ifdef USE_DMA
 	struct {
 		int len;
 		int dir;
 		int rxchannel;
 		int txchannel;
 	} dma;
+#ifdef USE_DMA_DESC
+	jz_dma_desc *dma_desc;
+	dma_addr_t dma_desc_phys_addr;
+#else
+	dma_addr_t sg_dma;
+	struct jzsoc_dma_desc *sg_cpu;
+#endif
+#else
 	struct {
 		int index;
 		int offset;
 		int len;
 	} pio;
+#endif
 	unsigned int clkrt;
 	unsigned int cmdat;
 	unsigned int imask;
@@ -73,17 +90,10 @@ struct jz_mmc_host {
 
 	struct jz_mmc_platform_data *plat;
 	struct jz_mmc_curr_req curr;
-	dma_addr_t sg_dma;
-	struct jzsoc_dma_desc *sg_cpu;
-	unsigned int dma_len;
-	unsigned int dma_dir;
-	int dma_ts;
 	int msc_ack;
-	int flag_cp;
-	unsigned int *dma_buf;
-	jz_dma_desc *ua_desc;
-	dma_addr_t dma_desc_phys_addr;
-	struct work_struct gpio_jiq_work;
+	struct delayed_work gpio_jiq_work;
+	atomic_t detect_refcnt;
+	int sleeping;
 	struct work_struct msc_jiq_work;
 	struct workqueue_struct *msc_work_queue;
 	wait_queue_head_t msc_wait_queue;
