@@ -17,8 +17,6 @@
 #include <asm/jzsoc.h>
 #include <../sound/oss/jz_audio.h>
 
-#include <asm/jzmmc/jz_mmc_platform_data.h>
-
 extern void __init board_msc_init(void);
 
 int __init jz_add_msc_devices(unsigned int controller, struct jz_mmc_platform_data *plat);
@@ -158,7 +156,7 @@ static struct resource jz_msc0_resources[] = {
 static u64 jz_msc0_dmamask =  ~(u32)0;
 
 static struct platform_device jz_msc0_device = {
-	.name = "jz-msc0",
+	.name = "jz-msc",
 	.id = 0,
 	.dev = {
 		.dma_mask               = &jz_msc0_dmamask,
@@ -191,7 +189,7 @@ static struct resource jz_msc1_resources[] = {
 static u64 jz_msc1_dmamask =  ~(u32)0;
 
 static struct platform_device jz_msc1_device = {
-	.name = "jz-msc1",
+	.name = "jz-msc",
 	.id = 1,
 	.dev = {
 		.dma_mask               = &jz_msc1_dmamask,
@@ -250,27 +248,27 @@ static struct platform_device jz_i2c_device = {
 };
 
 //////////////////////////////////////////////////////////
-#define SND(num, desc) { .name = desc, .id = num } 
-static struct snd_endpoint snd_endpoints_list[] = { 
- SND(0, "HANDSET"), 
- SND(1, "SPEAKER"), 
- SND(2, "HEADSET"), 
- 
-}; 
-#undef SND 
-   
-static struct jz_snd_endpoints vogue_snd_endpoints = { 
-      .endpoints = snd_endpoints_list, 
-      .num = ARRAY_SIZE(snd_endpoints_list), 
-}; 
+#define SND(num, desc) { .name = desc, .id = num }
+static struct snd_endpoint snd_endpoints_list[] = {
+ SND(0, "HANDSET"),
+ SND(1, "SPEAKER"),
+ SND(2, "HEADSET"),
 
-static struct platform_device vogue_snd_device = { 
-    .name = "mixer", 
-    .id = -1, 
-    .dev = { 
-      .platform_data = &vogue_snd_endpoints, 
-    }, 
-}; 
+};
+#undef SND
+
+static struct jz_snd_endpoints vogue_snd_endpoints = {
+      .endpoints = snd_endpoints_list,
+      .num = ARRAY_SIZE(snd_endpoints_list),
+};
+
+static struct platform_device vogue_snd_device = {
+    .name = "mixer",
+    .id = -1,
+    .dev = {
+      .platform_data = &vogue_snd_endpoints,
+    },
+};
 ///////////////////////////////////////////////////////////
 
 /* All */

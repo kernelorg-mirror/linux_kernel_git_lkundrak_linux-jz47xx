@@ -46,7 +46,12 @@ MODULE_AUTHOR("Lutts Cao<slcao@ingenic.cn>");
 MODULE_DESCRIPTION("Ingenic Camera interface driver");
 MODULE_LICENSE("GPL");
 
-//#define CONFIG_TEST_JZ4760E y
+#define CIM_MINOR             234
+
+//#define CONFIG_SOC_JZ4760B y
+#ifdef CONFIG_JZ4810_F4810
+#define CONFIG_SOC_JZ4760B y
+#endif
 
 //#define CIM_INTR_SOF_EN
 #define CIM_INTR_EOF_EN
@@ -68,7 +73,7 @@ MODULE_LICENSE("GPL");
 #undef CIM_DEBUG
 
 #ifdef CIM_DEBUG
-#if defined(CONFIG_TEST_JZ4760E)
+#if defined(CONFIG_SOC_JZ4760B)
 #define dprintk(x...)	do{printk("CIM(test jz4760e)---\t");printk(x);}while(0)
 #else
 #define dprintk(x...)	do{printk("CIM---\t");printk(x);}while(0)
@@ -96,7 +101,7 @@ enum {TRUE=1,FALSE=0};
 
 struct cim_desc {
 	u32 nextdesc;   // Physical address of next desc
-#if defined(CONFIG_TEST_JZ4760E)
+#if defined(CONFIG_SOC_JZ4760B)
 	u32 frameid;    // Frame ID
 	u32 framebuf;   // Physical address of frame buffer, when SEP=1, it's y framebuffer
 #else
@@ -271,7 +276,7 @@ static void cim_print_regs(void)
 {
 	printk("REG_CIM_CFG \t= \t0x%08x\n", REG_CIM_CFG);
 	printk("REG_CIM_CTRL \t= \t0x%08x\n", REG_CIM_CTRL);
-#ifdef CONFIG_TEST_JZ4760E
+#ifdef CONFIG_SOC_JZ4760B
 	printk("REG_CIM_CTRL2 \t= \t0x%08x\n", REG_CIM_CTRL2);
 #endif
 	printk("REG_CIM_STATE \t= \t0x%08x\n", REG_CIM_STATE);
@@ -282,7 +287,7 @@ static void cim_print_regs(void)
 	printk("REG_CIM_CMD \t= \t0x%08x\n", REG_CIM_CMD);
 	printk("REG_CIM_SIZE \t= \t0x%08x\n", REG_CIM_SIZE);
 	printk("REG_CIM_OFFSET \t= \t0x%08x\n", REG_CIM_OFFSET);
-#ifdef CONFIG_TEST_JZ4760E
+#ifdef CONFIG_SOC_JZ4760B
 	printk("REG_CIM_YFA \t= \t%#08x\n", REG_CIM_YFA);
 	printk("REG_CIM_YCMD \t= \t%#08x\n", REG_CIM_YCMD);
 	printk("REG_CIM_CBFA \t= \t%#08x\n", REG_CIM_CBFA);
@@ -528,7 +533,7 @@ static void cim_config(cim_config_t *c)
 	REG_CIM_SIZE = c->size;
 	REG_CIM_OFFSET = c->offs;
 
-#if defined(CONFIG_TEST_JZ4760E)
+#if defined(CONFIG_SOC_JZ4760B)
 		__cim_input_data_format_select_YUV422();
 		//__cim_input_data_format_select_YUV444();
 		__cim_set_input_data_stream_order(0); /* YCbCr or Y0CbY1Cr */
@@ -538,9 +543,9 @@ static void cim_config(cim_config_t *c)
 
 		//__cim_set_data_packing_mode(0); /* 0x11 22 33 44 or 0x Y0 Cb Y1 Cr */
 		//__cim_set_data_packing_mode(1); /* 0x 22 33 44 11 or 0x Cb Y1 Cr Y0 */
-		//__cim_set_data_packing_mode(2); /* 0x 33 44 11 22 or 0x Y1 Cr Y0 Cb */
+		__cim_set_data_packing_mode(2); /* 0x 33 44 11 22 or 0x Y1 Cr Y0 Cb */
 		//__cim_set_data_packing_mode(3); /* 0x 44 11 22 33 or 0x Cr Y0 Cb Y1 */
-		__cim_set_data_packing_mode(4); /* 0x 44 33 22 11 or 0x Cr Y1 Cb Y0 */
+		//__cim_set_data_packing_mode(4); /* 0x 44 33 22 11 or 0x Cr Y1 Cb Y0 */
 		//__cim_set_data_packing_mode(5); /* 0x 33 22 11 44 or 0x Y1 Cb Y0 Cr */
 		//__cim_set_data_packing_mode(6); /* 0x 22 11 44 33 or 0x Cb Y0 Cr Y1 */
 		//__cim_set_data_packing_mode(7); /* 0x 11 44 33 22 or 0x Y0 Cr Y1 Cb */
@@ -637,7 +642,7 @@ static void cim_init_config(struct camera_sensor_desc *desc)
 
 	jz_cim->cim_cfg.cfg = cur_desc->cfg_info.configure_register;
 	jz_cim->cim_cfg.cfg &=~CIM_CFG_DMA_BURST_TYPE_MASK;
-#if defined(CONFIG_TEST_JZ4760E)
+#if defined(CONFIG_SOC_JZ4760B)
 	jz_cim->cim_cfg.cfg |= CIM_CFG_DMA_BURST_INCR32  | (0<<CIM_CFG_RXF_TRIG_BIT);// (n+1)*burst = 2*16 = 32 <64
 	jz_cim->cim_cfg.ctrl =  CIM_CTRL_DMA_SYNC | CIM_CTRL_FRC_1;
 #elif defined(CONFIG_SOC_JZ4760)
@@ -892,7 +897,7 @@ static irqreturn_t cim_irq_handler(int irq, void *dev_id)
        	{
 		if(likely(snapshot_flag != 1))
 	       	{
-			spin_lock_irqsave(fresh_lock,flags);
+			spin_lock_irqsave(&fresh_lock,flags);
 			jz_cim->preview_timeout_state = 1;
 
 			iprintk("__cim_get_iid() = %d\n", __cim_get_iid());
@@ -902,7 +907,7 @@ static irqreturn_t cim_irq_handler(int irq, void *dev_id)
 				fresh_id = SWAP_BUF-1;
 
 
-			spin_unlock_irqrestore(fresh_lock,flags);
+			spin_unlock_irqrestore(&fresh_lock,flags);
 
 			if(waitqueue_active(&jz_cim->preview_wait_queue))
 				wake_up_interruptible(&jz_cim->preview_wait_queue);
@@ -938,7 +943,7 @@ static irqreturn_t cim_irq_handler(int irq, void *dev_id)
 
 	state = state_back;
 	if ( (state & CIM_STATE_RXF_OF)
-#if defined(CONFIG_TEST_JZ4760E)
+#if defined(CONFIG_SOC_JZ4760B)
 	     || (state & CIM_STATE_Y_RF_OF) ||
 	     (state & CIM_STATE_CB_RF_OF) ||
 	     (state & CIM_STATE_CR_RF_OF)
@@ -948,7 +953,7 @@ static irqreturn_t cim_irq_handler(int irq, void *dev_id)
 		if (state & CIM_STATE_RXF_OF)
 			printk("OverFlow interrupt!\n");
 
-#if defined(CONFIG_TEST_JZ4760E)
+#if defined(CONFIG_SOC_JZ4760B)
 		if (state & CIM_STATE_Y_RF_OF)
 			printk("Y overflow interrupt!!!\n");
 
@@ -1082,7 +1087,7 @@ static unsigned int cim_get_preview_buf(int is_pbuf)
 
 	//cim_print_regs();
 
-/******/spin_lock_irqsave(fresh_lock,flags);/*********************************************************/
+/******/spin_lock_irqsave(&fresh_lock,flags);/*********************************************************/
 
 	iprintk("===>fresh_buf = %d fresh_id = %d\n", fresh_buf, fresh_id);
 	tmp_addr=frame_desc[fresh_id].framebuf;
@@ -1103,7 +1108,7 @@ static unsigned int cim_get_preview_buf(int is_pbuf)
 	jz_cim->preview_timeout_state = 0;
 	fresh_id = -1;
 
-/******/spin_unlock_irqrestore(fresh_lock,flags);/*******************************************************/
+/******/spin_unlock_irqrestore(&fresh_lock,flags);/*******************************************************/
 
 
 	if(likely(is_pbuf == 1))

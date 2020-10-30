@@ -139,7 +139,6 @@ static int mtdblock_move_to_another_block(struct mtdblk_dev *mtdblk, int old_phy
 	unsigned short ppb = (1 << (this->phys_erase_shift - this->page_shift) );
 	int new_phys_block, phys_block, i , ret, readfail=0;
 
-//	tmp_block_cache = kmalloc(mtdblk->mtd->erasesize, GFP_KERNEL);
 	tmp_block_cache = mtdblk->block_cache_data;
 
 	if(!tmp_block_cache)
@@ -149,7 +148,11 @@ static int mtdblock_move_to_another_block(struct mtdblk_dev *mtdblk, int old_phy
 	pos = (unsigned long long)old_phys_block<<this->phys_erase_shift;
 	memset(&oobops, 0, sizeof(oobops));
 	oobops.mode = MTD_OOB_AUTO;
+#if !defined(CONFIG_SOC_JZ4760B)
 	oobops.len = mtd->writesize;
+#else
+	oobops.len = mtd->validsize;
+#endif
 	oobops.ooboffs = 2;
 	oobops.ooblen = sizeof(fsoobbuf);
 	oobops.oobbuf = (unsigned char *)&fsoobbuf;
@@ -208,7 +211,6 @@ static int mtdblock_move_to_another_block(struct mtdblk_dev *mtdblk, int old_phy
 		}
 		pos += mtd->writesize;
 	}
-//	kfree(tmp_block_cache);
 	new_phys_block = phys_block;
 	return new_phys_block;
 }
@@ -242,7 +244,6 @@ static int mtdblock_find_free_block (struct mtdblk_dev *mtdblk, int *free_phys_b
 	}
 
 	*free_phys_block = phys_block;
-	//dprintk("find free phys block: %d,free blocks: %d\n", phys_block,zone->free_phys_block);
 
 	memset(&oobops, 0, sizeof(oobops));
 	oobops.mode = MTD_OOB_AUTO;
@@ -315,7 +316,6 @@ static int mtdblock_block_lookup_unmap_entry (struct mtdblk_dev *mtdblk, int vir
 	int phys_block;
 
 	if (zone_ptr->block_lookup[virt_block] & MTDBLOCK_BIT_VALID_ENTRY) {
-		//dprintk("unmap %d -> %d\n", virt_block, zone_ptr->block_lookup[virt_block] & MTDBLOCK_BIT_BLOCK_ADDR);
 		zone_ptr->block_lookup[virt_block] &= ~MTDBLOCK_BIT_VALID_ENTRY;
 		phys_block = zone_ptr->block_lookup[virt_block] & MTDBLOCK_BIT_BLOCK_ADDR;
 		zone_ptr->block_info[phys_block].tag |= MTDBLOCK_BIT_FREE_BLOCK;
@@ -339,7 +339,6 @@ static int mtdblock_address_translate (struct mtdblk_dev *mtdblk, int virt_block
 		return -EINVAL;
 
 	*phys_block = entry & MTDBLOCK_BIT_BLOCK_ADDR;
-	//dprintk("found valid block mapping virt_block: %d -> phys_block: %d\n", virt_block, *phys_block);
 	return 0;
 }
 
@@ -348,7 +347,11 @@ static void mtdblock_init_block_cache(struct mtdblk_dev *mtdblk)
 {
 	struct nand_chip *this = mtdblk->mtd->priv;
 	unsigned short ppb = (1 << (this->phys_erase_shift - this->page_shift));
+#if !defined(CONFIG_SOC_JZ4760B)
 	unsigned short spp = mtdblk->mtd->writesize >> 9 ;  //spp : sectors per page
+#else
+	unsigned short spp = mtdblk->mtd->validsize>> 9 ;  //spp : sectors per page
+#endif
 
 	mtdblk->block_cache_state = STATE_UNUSED;
 	memset(mtdblk->page_state, 0, ppb);
@@ -363,8 +366,11 @@ static void mtdblock_setup_block_cache ( struct mtdblk_dev *mtdblk, int virt_blo
 {
 	struct nand_chip *this = mtdblk->mtd->priv;
 	unsigned short ppb = (1 << (this->phys_erase_shift - this->page_shift));
+#if !defined(CONFIG_SOC_JZ4760B)
 	unsigned short spp = mtdblk->mtd->writesize >> 9 ;  //spp : sectors per page
-
+#else
+	unsigned short spp = mtdblk->mtd->validsize>> 9 ;  //spp : sectors per page
+#endif
 	mtdblk->old_phys_block = old_phys_block;
 	mtdblk->new_phys_block = new_phys_block;
 	mtdblk->virt_block = virt_block;
@@ -388,13 +394,16 @@ static int mtdblock_fill_block_cache(struct mtdblk_dev *mtdblk)
 	unsigned long phys_page;
 	unsigned long long pos;
 	unsigned short ppb = (1 << (this->phys_erase_shift - this->page_shift));
+#if !defined(CONFIG_SOC_JZ4760B)
 	unsigned short sectors_per_page = mtd->writesize >> 9;
+#else
+	unsigned short sectors_per_page = mtd->validsize >> 9;
+#endif
 	unsigned char *page_buf = mtdblk->g_page_buf;
 	static int fill_block1 = 0;
 	static int fill_block2 = 0;
 
 	if (mtdblk->old_phys_block == mtdblk->new_phys_block){
-		//dprintk("Needn't read from new block %d to fill cache.\n",mtdblk->new_phys_block);
 		return 0;
 	}
 
@@ -403,8 +412,11 @@ static int mtdblock_fill_block_cache(struct mtdblk_dev *mtdblk)
 
 	memset(&oobops, 0, sizeof(oobops));
 	oobops.mode = MTD_OOB_AUTO;
+#if !defined(CONFIG_SOC_JZ4760B)
 	oobops.len = mtd->writesize;
-
+#else
+	oobops.len = mtd->validsize;
+#endif
 	phys_block = mtdblk->old_phys_block;
 	for (page = 0; page < ppb; page++) {
 		if ( ! mtdblk->page_state[page]) {
@@ -504,7 +516,11 @@ static int mtdblock_program_block(struct mtdblk_dev *mtdblk, int phys_block)
 	dprintk("W %d-%d\n", mtdblk->virt_block,phys_block);
 	memset(&oobops, 0, sizeof(oobops));
 	oobops.mode = MTD_OOB_AUTO;
+#if !defined(CONFIG_SOC_JZ4760B)
 	oobops.len = mtd->writesize;
+#else
+	oobops.len = mtd->validsize;
+#endif
 	oobops.ooblen = sizeof(fsoobbuf);
 	oobops.ooboffs = 2;
 	oobops.oobbuf = (unsigned char *)&fsoobbuf;
@@ -546,7 +562,11 @@ int mtdblock_flush_cache (struct mtdblk_dev *mtdblk)
 
 	memset(&oobops, 0, sizeof(oobops));
 	oobops.mode = MTD_OOB_AUTO;
+#if !defined(CONFIG_SOC_JZ4760B)
 	oobops.len = mtd->writesize;
+#else
+	oobops.len = mtd->validsize;
+#endif
 	oobops.ooblen = sizeof(fsoobbuf);
 	oobops.ooboffs = 2 ;
 	oobops.oobbuf = (unsigned char *)&fsoobbuf;
@@ -706,15 +726,17 @@ static int do_cached_write (struct mtdblk_dev *mtdblk, unsigned long sector,
 	unsigned long virt_page;
 	int virt_block, old_phys_block, new_phys_block, page_offset;
 	int page_num_in_block;
+#if !defined(CONFIG_SOC_JZ4760B)
 	unsigned short sectors_per_page = mtd->writesize >> 9;
-
+#else
+	unsigned short sectors_per_page = mtd->validsize>> 9;
+#endif
 	virt_page = sector / sectors_per_page;
 	page_offset = sector % sectors_per_page;
 	virt_block = virt_page / ppb;
 	page_num_in_block = virt_page % ppb;
 
 	if (mtdblock_address_translate(mtdblk, virt_block, &old_phys_block) < 0) {
-		//dprintk("virtual block 0x%x not mapped\n",virt_block);
 
 		mutex_lock(&mtdblk->cache_mutex);
 		mtdblock_flush_cache(mtdblk);
@@ -743,10 +765,8 @@ static int do_cached_write (struct mtdblk_dev *mtdblk, unsigned long sector,
 						  old_phys_block);
 				mtdblock_block_lookup_map_entry(mtdblk, virt_block, new_phys_block);
 			} else {
-				//dprintk("cache hit: 0x%x\n", virt_page);
 			}
 		} else {
-			//dprintk("in else:with existing mapping: 0x%x -> 0x%x\n", virt_block, old_phys_block);
 
 			if (mtdblock_find_free_block(mtdblk, &new_phys_block)) {
 				printk("%s ERROR: can't find_free_block!!", __FILE__);
@@ -778,7 +798,11 @@ static int do_cached_read (struct mtdblk_dev *mtdblk, unsigned long sector,
 	int ret, virt_block, phys_block, page_offset;
 	unsigned long virt_page, phys_page, page_num_in_block;
 	unsigned long long pos;
+#if !defined(CONFIG_SOC_JZ4760B)
 	unsigned short sectors_per_page = mtd->writesize >> 9;
+#else
+	unsigned short sectors_per_page = mtd->validsize >> 9;
+#endif
 	int readfail=0;
 
 	virt_page = sector / sectors_per_page;
@@ -792,7 +816,11 @@ static int do_cached_read (struct mtdblk_dev *mtdblk, unsigned long sector,
 		else {
 			memset(&oobops, 0, sizeof(oobops));
 			oobops.mode = MTD_OOB_AUTO;
+#if !defined(CONFIG_SOC_JZ4760B)
 			oobops.len = mtd->writesize;
+#else
+			oobops.len = mtd->validsize;
+#endif
 			oobops.datbuf = mtdblk->page_cache_data;
 
 			phys_page = (mtdblk->old_phys_block * ppb) + (virt_page % ppb);
@@ -838,7 +866,11 @@ read_retry:
 			} else {
 				memset(&oobops, 0, sizeof(oobops));
 				oobops.mode = MTD_OOB_AUTO;
+#if !defined(CONFIG_SOC_JZ4760B)
 				oobops.len = mtd->writesize;
+#else
+				oobops.len = mtd->validsize;
+#endif
 				oobops.datbuf = mtdblk->page_cache_data;
 
 				phys_page = (phys_block * ppb) + (virt_page % ppb);
@@ -965,7 +997,11 @@ static int mtdblock_init_mtdblk(int dev, struct mtd_info *mtd)
 	mtdblk->mtd = mtd;
 	mutex_init(&mtdblk->cache_mutex);
 	ppb = (1 << (this->phys_erase_shift - this->page_shift));
+#if !defined(CONFIG_SOC_JZ4760B)
 	spp = mtdblk->mtd->writesize >> 9 ;  //spp : sectors per page
+#else
+	spp = mtdblk->mtd->validsize>> 9 ;  //spp : sectors per page
+#endif
 
 	if (!jz_mtdblock_cache || !jz_mtdblock_cache[dev]) {
 		if ((mtd->flags) & MTD_NAND_CPU_MODE) {
@@ -985,8 +1021,13 @@ static int mtdblock_init_mtdblk(int dev, struct mtd_info *mtd)
 
 	mtdblk->page_state = kmalloc(ppb, GFP_KERNEL);
 	mtdblk->page_offset_state = kmalloc(ppb*spp, GFP_KERNEL);
+#if !defined(CONFIG_SOC_JZ4760B)
 	mtdblk->page_cache_data = kmalloc(mtdblk->mtd->writesize, GFP_KERNEL);
 	mtdblk->g_page_buf = kmalloc(mtdblk->mtd->writesize, GFP_KERNEL);
+#else
+	mtdblk->page_cache_data = kmalloc(mtdblk->mtd->validsize, GFP_KERNEL);
+	mtdblk->g_page_buf = kmalloc(mtdblk->mtd->validsize, GFP_KERNEL);
+#endif
 
 	if(!mtdblk->page_state ||
 	   !mtdblk->page_offset_state ||
@@ -1105,14 +1146,6 @@ static int mtdblock_open(struct mtd_blktrans_dev *mbd)
 		if (!mtd_blk[i])
 			return 0;
 	}
-#if 0
-	if (mtd->flags & MTD_MTDBLOCK_JZ_INVALID) {
-		dprintk(" mtdblock%d doesn't work over mtdblock-jz.\n",dev);
-		return 0;
-	}
-#endif
-
-	//dprintk(" mtdblock%d works over mtdblock-jz.\n",dev);
 
 	if (mtdblks[dev]) {
 		mtdblks[dev]->count++;

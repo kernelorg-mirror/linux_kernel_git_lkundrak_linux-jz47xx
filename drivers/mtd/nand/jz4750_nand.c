@@ -1439,8 +1439,11 @@ static int jz4750_nand_dma_init(struct mtd_info *mtd)
 	desc = dma_desc_nand_prog;
 	next = (CPHYSADDR((u32)dma_desc_nand_prog) + sizeof(jz_dma_desc_8word)) >> 4;
 	desc->dcmd =
-	    DMAC_DCMD_SAI | DMAC_DCMD_DAI | DMAC_DCMD_RDIL_IGN | DMAC_DCMD_SWDH_32 | DMAC_DCMD_DWDH_8 |
-	    DMAC_DCMD_DS_NAND | DMAC_DCMD_LINK;
+	    DMAC_DCMD_SAI | DMAC_DCMD_RDIL_IGN | DMAC_DCMD_SWDH_32 | DMAC_DCMD_DWDH_8 |
+	    DMAC_DCMD_DS_NAND | DMAC_DCMD_LINK;	//for unshare mode, no DMAC_DCMD_DAI
+	if (is_share_mode()) {
+		desc->dcmd |= DMAC_DCMD_DAI;
+	}
 #if defined(CONFIG_MTD_NAND_DMABUF)
 	desc->dsadr = CPHYSADDR((u32)prog_buf);	/* DMA source address */
 #endif
@@ -1453,8 +1456,11 @@ static int jz4750_nand_dma_init(struct mtd_info *mtd)
 	desc++;
 	next = (CPHYSADDR((u32)dma_desc_nand_cmd_pgprog)) >> 4;
 	desc->dcmd =
-	    DMAC_DCMD_SAI | DMAC_DCMD_DAI | DMAC_DCMD_RDIL_IGN | DMAC_DCMD_SWDH_32 | DMAC_DCMD_DWDH_8 |
+	    DMAC_DCMD_SAI | DMAC_DCMD_RDIL_IGN | DMAC_DCMD_SWDH_32 | DMAC_DCMD_DWDH_8 |
 	    DMAC_DCMD_DS_NAND | DMAC_DCMD_LINK;
+	if (is_share_mode()) {
+		desc->dcmd |= DMAC_DCMD_DAI;
+	}
 #if defined(CONFIG_MTD_NAND_DMABUF)
 	desc->dsadr = CPHYSADDR((u32)oobbuf);                	/* DMA source address */
 #endif
@@ -1507,8 +1513,11 @@ static int jz4750_nand_dma_init(struct mtd_info *mtd)
 	desc = dma_desc_nand_read;
 	next = (CPHYSADDR((u32)dma_desc_nand_read) + sizeof(jz_dma_desc_8word)) >> 4;
 	desc->dcmd =
-	    DMAC_DCMD_SAI | DMAC_DCMD_DAI | DMAC_DCMD_RDIL_IGN | DMAC_DCMD_SWDH_8 | DMAC_DCMD_DWDH_32 |
-	    DMAC_DCMD_DS_NAND | DMAC_DCMD_LINK;
+	    DMAC_DCMD_DAI | DMAC_DCMD_RDIL_IGN | DMAC_DCMD_SWDH_8 | DMAC_DCMD_DWDH_32 |
+	    DMAC_DCMD_DS_NAND | DMAC_DCMD_LINK;		//for unshare mode, no DMAC_DCMD_SAI
+	if (is_share_mode()) {
+		desc->dcmd |= DMAC_DCMD_SAI;
+	}
 	desc->dsadr = CPHYSADDR((u32)(chip->IO_ADDR_R));	/* DMA source address */
 #if defined(CONFIG_MTD_NAND_DMABUF)
 	desc->dtadr = CPHYSADDR((u32)read_buf);	/* DMA target address */
@@ -1521,8 +1530,11 @@ static int jz4750_nand_dma_init(struct mtd_info *mtd)
 	desc++;
 	next = (CPHYSADDR((u32)dma_desc_bch_ddr)) >> 4;
 	desc->dcmd =
-	    DMAC_DCMD_SAI | DMAC_DCMD_DAI | DMAC_DCMD_RDIL_IGN | DMAC_DCMD_SWDH_8 | DMAC_DCMD_DWDH_32 |
+	    DMAC_DCMD_DAI | DMAC_DCMD_RDIL_IGN | DMAC_DCMD_SWDH_8 | DMAC_DCMD_DWDH_32 |
 	    DMAC_DCMD_DS_NAND | DMAC_DCMD_LINK;
+	if (is_share_mode()) {
+		desc->dcmd |= DMAC_DCMD_SAI;
+	}
 	desc->dsadr = CPHYSADDR((u32)(chip->IO_ADDR_R));	/* DMA source address */
 #if defined(CONFIG_MTD_NAND_DMABUF)
 	desc->dtadr = CPHYSADDR((u32)oobbuf);	/* DMA target address */

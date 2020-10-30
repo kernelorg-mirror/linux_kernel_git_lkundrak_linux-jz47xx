@@ -1578,6 +1578,10 @@
 /*************************************************************************
  * MSC
  ************************************************************************/
+#define JZ_MAX_MSC_NUM 2
+
+#define JZ_MSC_ID_INVALID(msc_id) ( ((msc_id) < 0) || ( (msc_id) > JZ_MAX_MSC_NUM ) )
+
 /* n = 0, 1 (MSC0, MSC1) */
 #define	MSC_STRPCL(n)		(MSC_BASE + (n)*0x1000 + 0x000)
 #define	MSC_STAT(n)		(MSC_BASE + (n)*0x1000 + 0x004)

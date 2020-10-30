@@ -9,9 +9,11 @@
 #ifndef __JZ4810I2C_H__
 #define __JZ4810I2C_H__
 
+#define JZ_I2C_NUM	3
 
 #define	I2C0_BASE	0xB0050000
 #define	I2C1_BASE	0xB0051000
+#define I2C2_BASE	0xB0055000
 
 
 /*************************************************************************
@@ -42,10 +44,16 @@
 #define	I2C_CGC(n)    		(I2C0_BASE + (n)*0x1000 + 0x68)
 #define	I2C_ENB(n)     		(I2C0_BASE + (n)*0x1000 + 0x6C)
 #define	I2C_STA(n)     		(I2C0_BASE + (n)*0x1000 + 0x70)
+#define I2C_TXFLR(n)		(I2C0_BASE + (n)*0x1000 + 0x74)
+#define I2C_RXFLR(n)		(I2C0_BASE + (n)*0x1000 + 0x78)
 #define	I2C_TXABRT(n)		(I2C0_BASE + (n)*0x1000 + 0x80)
+#define I2C_DMACR(n)            (I2C0_BASE + (n)*0x1000 + 0x88)
+#define I2C_DMATDLR(n)          (I2C0_BASE + (n)*0x1000 + 0x8c)
+#define I2C_DMARDLR(n)          (I2C0_BASE + (n)*0x1000 + 0x90)
 #define	I2C_SDASU(n)		(I2C0_BASE + (n)*0x1000 + 0x94)
 #define	I2C_ACKGC(n)		(I2C0_BASE + (n)*0x1000 + 0x98)
 #define	I2C_ENSTA(n)		(I2C0_BASE + (n)*0x1000 + 0x9C)
+#define I2C_SDAHD(n)		(I2C0_BASE + (n)*0x1000 + 0xD0)
 
 #define	REG_I2C_CTRL(n)		REG8(I2C_CTRL(n)) /* I2C Control Register (I2C_CTRL) */
 #define	REG_I2C_TAR(n)		REG16(I2C_TAR(n)) /* I2C target address (I2C_TAR) */
@@ -72,15 +80,22 @@
 #define REG_I2C_CGC(n)		REG8(I2C_CGC(n))
 #define REG_I2C_ENB(n)		REG8(I2C_ENB(n))
 #define REG_I2C_STA(n)		REG8(I2C_STA(n))
+#define REG_I2C_TXFLR(n)	REG8(I2C_TXFLR(n))
+#define REG_I2C_RXFLR(n)	REG8(I2C_RXFLR(n))
 #define REG_I2C_TXABRT(n)      	REG16(I2C_TXABRT(n))
+#define REG_I2C_DMACR(n)        REG8(I2C_DMACR(n))
+#define REG_I2C_DMATDLR(n)      REG8(I2C_DMATDLR(n))
+#define REG_I2C_DMARDLR(n)      REG8(I2C_DMARDLR(n))
 #define REG_I2C_SDASU(n)       	REG8(I2C_SDASU(n))
 #define REG_I2C_ACKGC(n)       	REG8(I2C_ACKGC(n))
 #define REG_I2C_ENSTA(n)       	REG8(I2C_ENSTA(n))
+#define REG_I2C_SDAHD(n)	REG16(I2C_SDAHD(n))
 
 /* I2C Control Register (I2C_CTRL) */
 
+#define I2C_CTRL_STPHLD		(1 << 7)
 #define I2C_CTRL_SLVDIS		(1 << 6) /* after reset slave is disabled*/
-#define I2C_CTRL_REST		(1 << 5)	
+#define I2C_CTRL_REST		(1 << 5)
 #define I2C_CTRL_MATP		(1 << 4) /* 1: 10bit address 0: 7bit addressing*/
 #define I2C_CTRL_SATP		(1 << 3) /* standard mode 100kbps */
 #define I2C_CTRL_SPDF		(2 << 1) /* fast mode 400kbps */
@@ -105,7 +120,7 @@
 #define I2C_INTST_ISTP			(1 << 9)
 #define I2C_INTST_IACT			(1 << 8)
 #define I2C_INTST_RXDN			(1 << 7)
-#define I2C_INTST_TXABT			(1 << 6) 
+#define I2C_INTST_TXABT			(1 << 6)
 #define I2C_INTST_RDREQ			(1 << 5)
 #define I2C_INTST_TXEMP			(1 << 4)
 #define I2C_INTST_TXOF			(1 << 3)
@@ -143,7 +158,7 @@
 
 /* I2C Enable (I2C_ENB) */
 
-#define I2C_ENB_I2CENB 		(1 << 0) /* Enable the i2c */	
+#define I2C_ENB_I2CENB 		(1 << 0) /* Enable the i2c */
 
 /* I2C Status Register (I2C_STA) */
 
@@ -179,10 +194,16 @@
 #define I2C_ENSTA_SLVRDLST		(1 << 2)
 #define I2C_ENSTA_SLVDISB 		(1 << 1)
 #define I2C_ENSTA_I2CEN 		(1 << 0) /* when read as 1, i2c is deemed to be in an enabled state
-						    when read as 0, i2c is deemed completely inactive. The cpu can 
-						 safely read this bit anytime .When this bit is read as 0 ,the cpu can 
+						    when read as 0, i2c is deemed completely inactive. The cpu can
+						 safely read this bit anytime .When this bit is read as 0 ,the cpu can
 						 safely read SLVRDLST and SLVDISB */
 
+#define I2C_SDASU_SETUP_TIME_BASE	0
+#define I2C_SDASU_SETUP_TIME_MASK	0xff
+
+#define I2C_SDAHD_HOLD_TIME_BASE	0
+#define I2C_SDAHD_HOLD_TIME_MASK	0xff
+#define I2C_SDAHD_HOLD_TIME_EN		(1 << 8)
 
 #ifndef __MIPS_ASSEMBLER
 
@@ -194,13 +215,50 @@
 #define __i2c_disable(n)       	( REG_I2C_ENB(n) = 0 )
 
 #define __i2c_is_enable(n)       ( REG_I2C_ENSTA(n) & I2C_ENB_I2CENB )
-#define __i2c_is_disable(n)      ( ~(REG_I2C_ENSTA(n) & I2C_ENB_I2CENB) )
+#define __i2c_is_disable(n)      ( !(REG_I2C_ENSTA(n) & I2C_ENB_I2CENB) )
 
 #define __i2c_abrt(n)            ( REG_I2C_TXABRT(n) != 0 )
 #define __i2c_master_active(n)   ( REG_I2C_STA(n) & I2C_STA_MSTACT )
 #define __i2c_abrt_7b_addr_nack(n)  ( REG_I2C_TXABRT(n) & I2C_TXABRT_ABRT_7B_ADDR_NOACK )
 #define __i2c_txfifo_is_empty(n)     ( REG_I2C_STA(n) & I2C_STA_TFE )
 #define __i2c_clear_interrupts(ret,n)    ( ret = REG_I2C_CINTR(n) )
+
+#define __i2c_dma_rd_enable(n)        SETREG8(I2C_DMACR(n),1 << 0)
+#define __i2c_dma_rd_disable(n)       CLRREG8(I2C_DMACR(n),1 << 0)
+#define __i2c_dma_td_enable(n)        SETREG8(I2C_DMACR(n),1 << 1)
+#define __i2c_dma_td_disable(n)       CLRREG8(I2C_DMACR(n),1 << 1)
+
+#define __i2c_send_stop(n)           CLRREG8(I2C_SHCNT(n), I2C_CTRL_STPHLD)
+#define __i2c_nsend_stop(n)          SETREG8(I2C_SHCNT(n), I2C_CTRL_STPHLD)
+
+#define __i2c_set_dma_td_level(n,data) OUTREG8(I2C_DMATDLR(n),data)
+#define __i2c_set_dma_rd_level(n,data) OUTREG8(I2C_DMARDLR(n),data)
+
+#define __i2c_hold_time_enable(n) SETREG16(I2C_SDAHD(n), I2C_SDAHD_HOLD_TIME_EN)
+#define __i2c_hold_time_disable(n) CLRREG16(I2C_SDAHD(n), I2C_SDAHD_HOLD_TIME_EN)
+#define __i2c_set_hold_time(n, ht)					\
+	do {								\
+		CLRREG16(I2C_SDAHD(n), I2C_SDAHD_HOLD_TIME_MASK);	\
+		SETREG16(I2C_SDAHD(n), ((ht) & I2C_SDAHD_HOLD_TIME_MASK)); \
+	} while(0)
+
+#define __i2c_set_setup_time(n, su)					\
+	do {								\
+		CLRREG16(I2C_SDASU(n), I2C_SDASU_SETUP_TIME_MASK);	\
+		SETREG16(I2C_SDASU(n), ((su) & I2C_SDASU_SETUP_TIME_MASK)); \
+	} while(0) 
+
+/* I2C standard mode high count register(I2CSHCNT) */
+#define I2CSHCNT_ADJUST(n)      (((n) - 8) < 6 ? 6 : ((n) - 8))
+
+/* I2C standard mode low count register(I2CSLCNT) */
+#define I2CSLCNT_ADJUST(n)      (((n) - 1) < 8 ? 8 : ((n) - 1))
+
+/* I2C fast mode high count register(I2CFHCNT) */
+#define I2CFHCNT_ADJUST(n)      (((n) - 8) < 6 ? 6 : ((n) - 8))
+
+/* I2C fast mode low count register(I2CFLCNT) */
+#define I2CFLCNT_ADJUST(n)      (((n) - 1) < 8 ? 8 : ((n) - 1))
 
 /*
 #define __i2c_set_clk(dev_clk, i2c_clk) \

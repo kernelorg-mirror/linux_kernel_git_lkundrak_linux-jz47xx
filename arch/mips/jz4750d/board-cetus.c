@@ -17,6 +17,7 @@
 #include <linux/mm.h>
 #include <linux/console.h>
 #include <linux/delay.h>
+#include <linux/mmc/host.h>
 
 #include <asm/cpu.h>
 #include <asm/bootinfo.h>
@@ -24,7 +25,6 @@
 #include <asm/reboot.h>
 
 #include <asm/jzsoc.h>
-#include <asm/jzmmc/jz_mmc_platform_data.h>
 
 void __init board_msc_init(void);
 
@@ -76,6 +76,9 @@ static void cetus_sd_cpm_start(struct device *dev)
 
 static unsigned int cetus_sd_status(struct device *dev)
 {
+#if defined(CONFIG_JZ_SYSTEM_AT_CARD)
+	return 1;
+#endif
 	unsigned int status;
 
 	status = (unsigned int) __gpio_get_pin(GPIO_SD0_CD_N);
@@ -102,6 +105,9 @@ static void cetus_sd_plug_change(int state)
 
 static unsigned int cetus_sd_get_wp(struct device *dev)
 {
+#if defined(CONFIG_JZ_SYSTEM_AT_CARD)
+	return 0;
+#endif
 	unsigned int status;
 
 	status = (unsigned int) __gpio_get_pin(GPIO_SD0_WP);
@@ -115,8 +121,13 @@ struct jz_mmc_platform_data cetus_sd_data = {
 	.support_sdio   = 1,
 #endif
 	.ocr_mask	= MMC_VDD_32_33 | MMC_VDD_33_34,
+#if defined(CONFIG_SYSTEM_AT_CARD)
+	.status_irq	= 0,
+	.detect_pin     = 0,
+#else
 	.status_irq	= MSC0_HOTPLUG_IRQ,
 	.detect_pin     = GPIO_SD0_CD_N,
+#endif
 	.init           = cetus_sd_gpio_init,
 	.power_on       = cetus_sd_power_on,
 	.power_off      = cetus_sd_power_off,

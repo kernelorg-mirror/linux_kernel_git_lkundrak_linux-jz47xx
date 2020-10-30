@@ -74,17 +74,24 @@ enum {
 	DMA_ID_SSI0_RX,		/* SSI0 receive-fifo-empty request */
 	DMA_ID_AIC_TX,		/* AIC transmit-fifo-full request */
 	DMA_ID_AIC_RX,		/* AIC receive-fifo-empty request */
-	DMA_ID_MSC0_TX,		/* MSC0 transmit-fifo-full request */
-	DMA_ID_MSC0_RX,		/* MSC0 receive-fifo-empty request */
+	DMA_ID_MSC0,
+	DMA_ID_MSC0_TX,	      /* for compitable with SD8686 */
+	DMA_ID_MSC0_RX,	      /* for compitable with SD8686 */
 	DMA_ID_TCU_OVERFLOW,	/* TCU channel n overflow interrupt */
 	DMA_ID_SADC,		/* SADC transfer request */
-	DMA_ID_MSC1_TX,		/* MSC1 transmit-fifo-full request */
-	DMA_ID_MSC1_RX,		/* MSC1 receive-fifo-empty request */
+	DMA_ID_MSC1,
+	DMA_ID_MSC1_TX,	      /* for compitable with SD8686 */
+	DMA_ID_MSC1_RX,	      /* for compitable with SD8686 */
+	DMA_ID_MSC2,
+	DMA_ID_MSC2_TX,	      /* for compitable with SD8686 */
+	DMA_ID_MSC2_RX,	      /* for compitable with SD8686 */
 	DMA_ID_SSI1_TX,		/* SSI1 transmit-fifo-full request */
 	DMA_ID_SSI1_RX,		/* SSI1 receive-fifo-empty request */
 	DMA_ID_PCM_TX,		/* PM transmit-fifo-full request */
 	DMA_ID_PCM_RX,		/* PM receive-fifo-empty request */
 	DMA_ID_RAW_SET,
+	DMA_ID_AX88796C_RX,
+	DMA_ID_AX88796C_TX,
 	DMA_ID_MAX
 };
 

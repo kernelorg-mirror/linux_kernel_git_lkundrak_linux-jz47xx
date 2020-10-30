@@ -106,6 +106,7 @@ obj-$(CONFIG_PHYLIB) += phy/
 obj-$(CONFIG_JZ_ETH) += jz_eth.o
 obj-$(CONFIG_JZCS8900) += jzcs8900a.o
 obj-$(CONFIG_JZ4760_ETH) += jz4760_eth.o
+obj-$(CONFIG_JZ_AX88796C) += ax88796c/
 
 obj-$(CONFIG_SUNDANCE) += sundance.o
 obj-$(CONFIG_HAMACHI) += hamachi.o
@@ -284,3 +285,5 @@ obj-$(CONFIG_VIRTIO_NET) += virtio_net.o
 obj-$(CONFIG_SFC) += sfc/
 
 obj-$(CONFIG_WIMAX) += wimax/
+
+obj-$(CONFIG_ATH6K_LEGACY)      += ath6kl/

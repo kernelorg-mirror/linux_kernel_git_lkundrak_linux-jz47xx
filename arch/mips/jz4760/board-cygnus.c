@@ -14,9 +14,12 @@
 #include <linux/init.h>
 #include <linux/sched.h>
 #include <linux/ioport.h>
-//#include <linux/mm.h>
+#include <linux/mmc/host.h>
 #include <linux/console.h>
 #include <linux/delay.h>
+#include <linux/i2c.h>
+#include <linux/i2c-gpio.h>
+#include <linux/platform_device.h>
 
 #include <asm/cpu.h>
 #include <asm/bootinfo.h>
@@ -26,7 +29,7 @@
 #include <asm/jzsoc.h>
 
 extern void (*jz_timer_callback)(void);
-//extern int __init jz_add_msc_devices(unsigned int controller, struct jz_mmc_platform_data *plat);
+extern int __init jz_add_msc_devices(unsigned int controller, struct jz_mmc_platform_data *plat);
 
 void __init board_msc_init(void);
 
@@ -162,23 +165,6 @@ void jz_board_do_sleep(unsigned long *ptr)
          * system to avoid chip select crashing with sdram when resuming from sleep mode.
          */
 
-#if defined(CONFIG_JZ4760_APUS)
-        /* GPB25/CS1_N is used as chip select for nand flash, shouldn't be change. */
-
-        /* GPB26/CS2_N is connected to nand flash, needn't be changed. */
-
-        /* GPB28/CS3_N is used as cs8900's chip select, shouldn't be changed. */
-
-	/* GPB27/CS4_N is used as NOR's chip select, shouldn't be changed. */
-#endif
-
- 	/*
-         * Enable pull for NC pins here according to your system
-	 */
-
-#if defined(CONFIG_JZ4760_APUS)
-#endif
-
 	/*
          * If you must set some GPIOs as output to high level or low level,
          * you can set them here, using:
@@ -186,11 +172,6 @@ void jz_board_do_sleep(unsigned long *ptr)
          * __gpio_set_pin(n); or  __gpio_clear_pin(n);
 	 */
 
-#if defined(CONFIG_JZ4760_APUS)
-	/* GPC7 which is used as AMPEN_N should be set to high to disable audio amplifier */
-	__gpio_as_output(32*2+7);
-	__gpio_set_pin(32*2+7);
-#endif
 
 #ifdef DEBUG
         /* Keep uart function for printing debug message */
@@ -302,8 +283,8 @@ static unsigned int cygnus_sd_8bit_get_wp(struct device *dev)
 	status = (unsigned int) __gpio_get_pin(GPIO_SD0_WP_N);
 	return (status);
 }
-
 /*
+
 struct jz_mmc_platform_data cygnus_sd_8bit_data = {
 #ifndef CONFIG_JZ_MSC0_SDIO_SUPPORT
 	.support_sdio   = 0,
@@ -330,11 +311,11 @@ struct jz_mmc_platform_data cygnus_sd_8bit_data = {
 };
 */
 
-/*
 static void cygnus_sd_4bit_gpio_init(struct device *dev)
 {
 	__gpio_as_msc1_4bit();
 	__gpio_as_output(GPIO_SD1_VCC_EN_N);
+	__gpio_set_pin(GPIO_SD1_VCC_EN_N); /* poweroff */
 	__gpio_as_input(GPIO_SD1_CD_N);
 }
 
@@ -348,20 +329,24 @@ static void cygnus_sd_4bit_power_off(struct device *dev)
 	__msc1_disable_power();
 }
 
+static void lepus_tf_cpm_start(struct device *dev)
+{
+	cpm_start_clock(CGM_MSC1);
+}
 static unsigned int cygnus_sd_4bit_status(struct device *dev)
 {
 	unsigned int status;
 
 	status = (unsigned int) __gpio_get_pin(GPIO_SD1_CD_N);
-	return (status);
+	return (!status);
 }
 
 static void cygnus_sd_4bit_plug_change(int state)
 {
 	if(state == CARD_INSERTED)
-		__gpio_as_irq_low_level(MSC1_HOTPLUG_PIN);
-	else
 		__gpio_as_irq_high_level(MSC1_HOTPLUG_PIN);
+	else
+		__gpio_as_irq_low_level(MSC1_HOTPLUG_PIN);
 }
 
 static unsigned int cygnus_sd_4bit_get_wp(struct device *dev)
@@ -384,6 +369,7 @@ struct jz_mmc_platform_data cygnus_sd_4bit_data = {
 	.init           = cygnus_sd_4bit_gpio_init,
 	.power_on       = cygnus_sd_4bit_power_on,
 	.power_off      = cygnus_sd_4bit_power_off,
+	.cpm_start	= lepus_tf_cpm_start,
 	.status		= cygnus_sd_4bit_status,
 	.plug_change	= cygnus_sd_4bit_plug_change,
 	.write_protect  = cygnus_sd_4bit_get_wp,
@@ -398,14 +384,13 @@ struct jz_mmc_platform_data cygnus_sd_4bit_data = {
 void __init board_msc_init(void)
 {
 #ifdef CONFIG_JZ_MSC0
-	jz_add_msc_devices(0, &cygnus_sd_8bit_data);
+//	jz_add_msc_devices(0, &cygnus_sd_8bit_data);
 #endif
 
 #ifdef CONFIG_JZ_MSC1
 	jz_add_msc_devices(1, &cygnus_sd_4bit_data);
 #endif
 }
-*/
 
 static void f4760_timer_callback(void)
 {
@@ -449,3 +434,89 @@ const char *get_board_type(void)
 {
 	return "Cygnus";
 }
+#if defined(CONFIG_I2C_GPIO)
+static struct i2c_board_info cygnus_gpio_i2c_devs[] __initdata = {
+        {
+                I2C_BOARD_INFO("jz_edid", 0xa0 >> 1),
+        },
+        {
+                I2C_BOARD_INFO("jz_hdcp_rx", 0x74 >> 1),
+        },
+        {
+                I2C_BOARD_INFO("jz_hey", 0xa8 >> 1),
+        },
+#if 0
+        {
+                I2C_BOARD_INFO("jz_edid_segment_ptr", 0x60 >> 1),
+        },
+        {
+                I2C_BOARD_INFO("jz_hdcp_rx_bksv", 0x00 >> 1),
+        },
+        {
+                I2C_BOARD_INFO("jz_hdcp_rx_ri", 0x08 >> 1),
+        },
+        {
+                I2C_BOARD_INFO("jz_hdcp_rx_aksv", 0x10 >> 1),
+        },
+        {
+                I2C_BOARD_INFO("jz_hdcp_rx_ainfo", 0x15 >> 1),
+        },
+        {
+                I2C_BOARD_INFO("jz_hdcp_rx_an", 0x18 >> 1),
+        },
+        {
+                I2C_BOARD_INFO("jz_hdcp_rx_sha1_hash", 0x20 >> 1),
+        },
+        {
+                I2C_BOARD_INFO("jz_hdcp_rx_bcaps", 0x40 >> 1),
+        },
+        {
+                I2C_BOARD_INFO("jz_hdcp_rx_bstatus", 0x41 >> 1),
+        },
+        {
+                I2C_BOARD_INFO("jz_hdcp_rx_ksv_fifo", 0x43 >> 1),
+        },
+#endif
+};
+
+static struct i2c_gpio_platform_data cygnus_i2c_gpio_data = {
+        .sda_pin        = GPIO_I2C1_SDA,
+        .scl_pin        = GPIO_I2C1_SCK,
+};
+
+static struct platform_device cygnus_i2c_gpio_device = {
+        .name   = "i2c-gpio",
+        .id     = 2,
+        .dev    = {
+                .platform_data = &cygnus_i2c_gpio_data,
+        },
+};
+
+
+static struct platform_device *cygnus_platform_devices[] __initdata = {
+//#if defined(CONFIG_I2C_GPIO)
+        &cygnus_i2c_gpio_device,
+//#endif
+};
+#endif
+
+static struct i2c_board_info ep932_i2c_devs[] __initdata = {
+        {
+                I2C_BOARD_INFO("jz_ep932", 0x38),
+               // .irq = GPIO_WM831x_DETECT + IRQ_GPIO_0,
+               // .platform_data = &wm831x_platform_data,
+        },
+};
+
+
+
+void __init board_i2c_init(void) {
+	i2c_register_board_info(1, ep932_i2c_devs, ARRAY_SIZE(ep932_i2c_devs));
+#if defined(CONFIG_I2C_GPIO)
+        i2c_register_board_info(2, cygnus_gpio_i2c_devs, ARRAY_SIZE(cygnus_gpio_i2c_devs));
+        platform_add_devices(cygnus_platform_devices, ARRAY_SIZE(cygnus_platform_devices));
+#endif
+
+
+}
+

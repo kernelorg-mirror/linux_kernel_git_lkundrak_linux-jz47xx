@@ -90,9 +90,9 @@
 #endif
 
 #define NAND_DATA_PORT1	       0xBA000000	/* read-write area in static bank 1 */
-#define NAND_DATA_PORT2	       0xB4000000	/* read-write area in static bank 2 */
-#define NAND_DATA_PORT3	       0xAC000000	/* read-write area in static bank 3 */
-#define NAND_DATA_PORT4	       0xA8000000	/* read-write area in static bank 4 */
+#define NAND_DATA_PORT2	       0xB8000000	/* read-write area in static bank 2 */
+#define NAND_DATA_PORT3	       0xB7000000	/* read-write area in static bank 3 */
+#define NAND_DATA_PORT4	       0xB6000000	/* read-write area in static bank 4 */
 
 #define NAND_ADDR_OFFSET       0x00800000      /* address port offset for unshare mode */
 #define NAND_CMD_OFFSET        0x00400000      /* command port offset for unshare mode */
@@ -148,7 +148,7 @@ extern char all_use_planes;
 /*
  * Define partitions for flash devices
  */
-#if defined(CONFIG_JZ4760_CYGNUS) || defined(CONFIG_JZ4760_LEPUS)
+#if defined(CONFIG_JZ4760_CYGNUS) || defined(CONFIG_JZ4760_LEPUS) || defined(CONFIG_JZ4760B_CYGNUS) || defined(CONFIG_JZ4760B_LEPUS) || defined(CONFIG_JZ4760_HTB80)
 static struct mtd_partition partition_info[] = {
 	{name:"NAND BOOT partition",
 	 offset:0 * 0x100000LL,
@@ -191,7 +191,7 @@ static int partition_reserved_badblocks[] = {
 };				/* reserved blocks of mtd5 */
 #endif				/* CONFIG_JZ4760_CYGNUS || CONFIG_JZ4760_LEPUS */
 
-#if defined(CONFIG_JZ4760_ALTAIR)
+#if defined(CONFIG_JZ4760_ALTAIR) || defined(CONFIG_JZ4760B_ALTAIR)
 
 /* Reserve 32MB for bootloader, splash1, splash2 and radiofw */
 #define MISC_OFFSET		(32  * 0x100000LL)
@@ -499,7 +499,11 @@ static int jzsoc_nand_bch_correct_data(struct mtd_info *mtd, u_char * dat, u_cha
 						* (i+1) the error bit index.
 						* errs[i>>1] >> (((i + 1) % 2) << 4) means when error
 						* bit index is even, errs[i>>1] >> 16*/
+#if defined(CONFIG_MTD_NAND_JZ4760B)
+						bch_correct(mtd, dat, ((errs[i>>1] >> ((i % 2) << 4))) & BCH_ERR_INDEX_MASK);
+#else
 						bch_correct(mtd, dat, ((errs[i>>1] >> (((i + 1) % 2) << 4))) & BCH_ERR_INDEX_MASK);
+#endif
 					}
 				}
 			}
@@ -1011,7 +1015,11 @@ static int nand_read_page_hwecc_bch0(struct mtd_info *mtd, struct nand_chip *chi
 #if USE_PN
 	REG_BDMAC_DRSR(nand_dma_chan) = BDMAC_DRSR_RS_AUTO;
 #else
+#if defined(CONFIG_MTD_NAND_JZ4760B)
+	REG_BDMAC_DRSR(nand_dma_chan) = BDMAC_DRSR_RS_NAND0;
+#else
 	REG_BDMAC_DRSR(nand_dma_chan) = BDMAC_DRSR_RS_NAND;
+#endif
 #endif
 	REG_BDMAC_DRSR(bch_dma_chan) = BDMAC_DRSR_RS_BCH_DEC;
 
@@ -1315,17 +1323,6 @@ static irqreturn_t nand_dma_irq(int irq, void *dev_id)
 		printk("DMA address error!\n");
 	}
 
-#if 0
-
-	while (!__bdmac_channel_transmit_end_detected(dma_chan));
-
-	if (__bdmac_channel_count_terminated_detected(dma_chan)) {
-		dprintk("DMA CT\n");
-		__bdmac_channel_clear_count_terminated(dma_chan);
-		wakeup = 0;
-	}
-#endif
-
 	if (__bdmac_channel_transmit_end_detected(dma_chan)) {
 		dprintk("DMA TT\n");
 		REG_BDMAC_DCCSR(dma_chan) &= ~BDMAC_DCCSR_EN;	/* disable DMA */
@@ -1620,7 +1617,11 @@ static int jz4760_nand_dma_init(struct mtd_info *mtd)
 	desc->dtadr = CPHYSADDR((u32)dummy);        	/* DMA target address, the content is useless */
 	desc->dcnt = 1;             	/* size: 1 word */
 	desc->dnt = 1;
+#if defined(CONFIG_MTD_NAND_JZ4760B)
+	desc->dreqt = BDMAC_DRSR_RS_NAND0;
+#else
 	desc->dreqt = BDMAC_DRSR_RS_NAND;
+#endif
 	dprintk("1cmd:%x sadr:%x tadr:%x dadr:%x\n", desc->dcmd, desc->dsadr, desc->dtadr, desc->ddadr);
 
 	/* eccsteps*2 + 2 + 2 + 2:
@@ -1665,7 +1666,11 @@ static int jz4760_nand_dma_init(struct mtd_info *mtd)
 	desc->dtadr = CPHYSADDR((u32)read_buf);	/* DMA target address */
 #endif
 	desc->dcnt = pagesize / DIV_DS_NAND;	/* size: eccsize bytes */
+#if defined(CONFIG_MTD_NAND_JZ4760B)
+	desc->dreqt = BDMAC_DRSR_RS_NAND0;
+#else
 	desc->dreqt = BDMAC_DRSR_RS_NAND;
+#endif
 	desc->ddadr = next;
 	dprintk("cmd:%x sadr:%x tadr:%x dadr:%x\n", desc->dcmd, desc->dsadr, desc->dtadr, desc->ddadr);
 

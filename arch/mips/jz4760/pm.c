@@ -31,7 +31,11 @@
 #include <asm/cacheops.h>
 #include <asm/jzsoc.h>
 
+#ifndef CONFIG_JZ_SYSTEM_AT_CARD
 #define CONFIG_PM_POWERDOWN_P0 y
+#else
+#undef CONFIG_PM_POWERDOWN_P0
+#endif
 #define JZ_PM_SIMULATE_BATTERY y
 
 #ifdef JZ_PM_SIMULATE_BATTERY
@@ -177,9 +181,9 @@ static int jz_pm_do_sleep(void)
 	unsigned long sleep_gpio_save[7*(GPIO_PORT_NUM-1)];
 	unsigned long cpuflags;
 
+#if defined(CONFIG_RTC_JZ4760) && defined(CONFIG_BATTERY_JZ)
 	jz_save_alarm();
 
-#if defined(CONFIG_RTC_JZ4760) && defined(CONFIG_BATTERY_JZ)
  __jz_pm_do_sleep_start:
 #endif
  	/* set SLEEP mode */
@@ -336,7 +340,9 @@ static int jz_pm_do_sleep(void)
 	}
 #endif
 
+#if defined(CONFIG_RTC_JZ4760) && defined(CONFIG_BATTERY_JZ)
 	jz_restore_alarm();
+#endif
 
 	return 0;
 }

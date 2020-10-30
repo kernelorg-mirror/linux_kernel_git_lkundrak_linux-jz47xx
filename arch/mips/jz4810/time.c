@@ -1,8 +1,8 @@
 /*
- * linux/arch/mips/jz4810/time.c
- * 
- * Setting up the clock on the JZ4810 boards.
- * 
+ * linux/arch/mips/jz4760/time.c
+ *
+ * Setting up the clock on the JZ4760 boards.
+ *
  * Copyright (C) 2008 Ingenic Semiconductor Inc.
  * Author: <jlwei@ingenic.cn>
  *
@@ -29,6 +29,7 @@
 #include <asm/jzsoc.h>
 
 /* This is for machines which generate the exact clock. */
+
 
 #define JZ_TIMER_TCU_CH  5
 #define JZ_TIMER_IRQ  IRQ_TCU1
@@ -60,35 +61,25 @@ static struct irqaction jz_irqaction = {
 	.name		= "jz-timerirq",
 };
 
-static unsigned int current_cycle_high = 0;
-
 union clycle_type
 {
 	cycle_t cycle64;
 	unsigned int cycle32[2];
 };
 
+
 cycle_t jz_get_cycles(void)
 {
 	/* convert jiffes to jz timer cycles */
-	unsigned int ostcount;
 	unsigned long cpuflags;
-	unsigned int current_cycle;
-	unsigned int flag;
 	union clycle_type old_cycle;
+
 	local_irq_save(cpuflags);
-	current_cycle = current_cycle_high;
-	ostcount = REG_TCU_OSTCNT;
-	flag = (REG_TCU_TFR & TCU_TFCR_OSTFCL) ? 1: 0;
-	if(flag)
-		ostcount = REG_TCU_OSTCNT;	  
+	old_cycle.cycle32[0] = REG_OST_OSTCNTL;
+	old_cycle.cycle32[1] = REG_OST_OSTCNTH_BUF;
 	local_irq_restore(cpuflags);
 
-	old_cycle.cycle32[0] = ostcount;
-	old_cycle.cycle32[1] = current_cycle + flag;
-
 	return (old_cycle.cycle64);
-
 }
 
 static struct clocksource clocksource_jz = {
@@ -100,18 +91,6 @@ static struct clocksource clocksource_jz = {
 	.flags		= CLOCK_SOURCE_WATCHDOG,
 };
 
-static irqreturn_t jzclock_handler(int irq, void *dev_id)
-{
-	REG_TCU_TFCR = TCU_TFCR_OSTFCL; /* ACK timer */
-	current_cycle_high++;
-	return IRQ_HANDLED;
-}
-
-static struct irqaction jz_clockaction = {
-	.handler	= jzclock_handler,
-	.flags		= IRQF_DISABLED  | IRQF_TIMER,
-	.name		= "jz-clockcycle",
-};
 static int __init jz_clocksource_init(void)
 {
 	unsigned int latch;
@@ -123,15 +102,12 @@ static int __init jz_clocksource_init(void)
 	clocksource_register(&clocksource_jz);
 
 	//---------------------init sys clock -----------------
-	
-	REG_TCU_OSTCSR = TCU_OSTCSR_PRESCALE16 | TCU_OSTCSR_EXT_EN;
+	REG_OST_OSTCSR = OSTCSR_PRESCALE16 | OSTCSR_EXT_EN;
+	REG_OST_OSTDR = 0xffffffff;
 
-	REG_TCU_OSTCNT = 0;
-	REG_TCU_OSTDR = 0xffffffff;
-	
-	jz_clockaction.dev_id = &clocksource_jz;
+	REG_OST_OSTCNTL = 0;
+	REG_OST_OSTCNTH = 0;
 
-	setup_irq(IRQ_TCU0, &jz_clockaction);
 	REG_TCU_TMCR = TCU_TMCR_OSTMCL; /* unmask match irq */
 	REG_TCU_TSCR = TCU_TSCR_OSTSC;  /* enable timer clock */
 	REG_TCU_TESR = TCU_TESR_OSTST;  /* start counting up */
@@ -165,7 +141,7 @@ static void jz_set_mode(enum clock_event_mode mode,
 static struct clock_event_device jz_clockevent_device = {
 	.name		= "jz-clockenvent",
 	.features	= CLOCK_EVT_FEAT_PERIODIC,
-//	.features	= CLOCK_EVT_FEAT_ONESHOT, /* Jz47XX not support dynamic clock now */
+//	.features	= CLOCK_EVT_FEAT_ONESHOT, /* Jz4740 not support dynamic clock now */
 
 	/* .mult, .shift, .max_delta_ns and .min_delta_ns left uninitialized */
 	.mult		= 1,
@@ -196,10 +172,10 @@ static void __init jz_timer_setup(void)
 	__tcu_stop_counter(JZ_TIMER_TCU_CH);
 //	__cpm_start_tcu();
 	latch = (JZ_TIMER_CLOCK + (HZ>>1)) / HZ;
-	
-	REG_TCU_TMSR = ((1 << JZ_TIMER_TCU_CH) | (1 << (JZ_TIMER_TCU_CH + 16))); 
 
-	REG_TCU_TCSR(JZ_TIMER_TCU_CH) = TCU_TCSR_PRESCALE16 | TCU_TCSR_EXT_EN;
+	REG_TCU_TMSR = ((1 << JZ_TIMER_TCU_CH) | (1 << (JZ_TIMER_TCU_CH + 16)));
+
+	REG_TCU_TCSR(JZ_TIMER_TCU_CH) = OSTCSR_PRESCALE16 | OSTCSR_EXT_EN;
 	REG_TCU_TDFR(JZ_TIMER_TCU_CH) = latch - 1;
 	REG_TCU_TDHR(JZ_TIMER_TCU_CH) = latch + 1;
 	REG_TCU_TCNT(JZ_TIMER_TCU_CH) = 0;

@@ -344,16 +344,17 @@ static int write_chunk(__u8 *data, __u32 objId, __u32 chunkId, __u32 nBytes)
         } else {
                 nandmtd2_pt2buf(spare_buf, &pt);
         }
-
 	/* In oob area, bad block status: 2 Bytes, yaffs info: 16 Bytes. 
 	   We use software 4-bit bch algorithm to encode yaffs info, and 
 	   put the 4-Bytes parity data in (spare_buf + 2 + 16) area.  */
-	memset(spare_buf + 18, 0xff, spareSize - 18);
-	do_bch_encode(spare_buf + 2, spare_buf + 2 + 16, 16);
 
 #ifdef CONFIG_MTD_HW_BCH_ECC
 	/* When programming using usb boot, the data in oob after eccpos should be
 	   0xff to make programming check easy. And eccpos = 24 when using BCH. */
+	memset(spare_buf + 18, 0xff, spareSize - 18);
+	do_bch_encode(spare_buf + 2, spare_buf + 2 + 16, 16);
+
+
 	memset(spare_buf + 24, 0xff, spareSize - 24);
 #endif
 	return write(outFile,spare_buf,spareSize);
@@ -686,7 +687,8 @@ void usage(void)
 	       "                    0 - nand_oob_raw, no used, \n"
                "                    1 - nand_oob_64, for 2KB pagesize, \n"
                "                    2 - nand_oob_128, for 2KB pagesize using multiple planes or 4KB pagesize,\n"
-	       "                    3 - nand_oob_256, for 4KB pagesize using multiple planes\n");
+               "                    3 - nand_oob_218, for 2KB pagesize using multiple planes or 4KB pagesize,\n"
+	       "                    4 - nand_oob_256, for 4KB pagesize using multiple planes\n");
 	printf("	source      the directory tree or file to be converted\n");
 	printf("	image_file  the output file to hold the image\n");
 	printf("	'convert'   make a big-endian img on a little-endian machine. BROKEN !\n");
@@ -723,6 +725,10 @@ int main(int argc, char *argv[])
 		spareSize = 128;
 		break;
 	case 3:
+		chunkSize = 4096;
+		spareSize = 218;
+		break;
+	case 4:
 		chunkSize = 8192;
 		spareSize = 256;
 		break;

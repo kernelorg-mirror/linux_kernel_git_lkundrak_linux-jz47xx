@@ -9,6 +9,7 @@
  */
 
 #include <asm/jzsoc.h>
+#include <linux/module.h>
 
 
 #ifndef JZ_EXTAL
@@ -70,6 +71,7 @@ unsigned int cpm_get_pllout(void)
 
         return pllout;
 }
+EXPORT_SYMBOL(cpm_get_pllout);
 
 /*
  * Get the PLL2 clock
@@ -105,6 +107,7 @@ unsigned int cpm_get_pllout1(void)
 
         return pll_out;
 }
+EXPORT_SYMBOL(cpm_get_pllout1);
 
 /*
  * Start the module clock
@@ -134,6 +137,7 @@ void cpm_start_clock(clock_gate_module module_name)
                         break;
        }
 }
+EXPORT_SYMBOL(cpm_start_clock);
 
 /*
  * Stop the module clock
@@ -165,6 +169,7 @@ void cpm_stop_clock(clock_gate_module module_name)
                         break;
         }
 }
+EXPORT_SYMBOL(cpm_stop_clock);
 
 /*
  * Get the clock, assigned by the clock_name, and the return value unit is Hz
@@ -393,6 +398,7 @@ unsigned int cpm_get_clock(cgu_clock clock_name)
 
         return clock_hz;
 }
+EXPORT_SYMBOL(cpm_get_clock);
 
 /*
  * Check div value whether valid, if invalid, return the max valid value
@@ -494,9 +500,9 @@ unsigned int cpm_set_clock(cgu_clock clock_name, unsigned int clock_hz)
 		break;
 
 	case CGU_UHCCLK:
-		div = nearbyint(pllclk , clock_hz) - 1;
+		div = nearbyint(pllclk1 , clock_hz) - 1;
 		div = __check_div(div, UHCCDR_UHCDIV_LSB, UHCCDR_UHCDIV_MASK);
-		OUTREG32(CPM_UHCCDR, div);
+		OUTREG32(CPM_UHCCDR, div | UHCCDR_UHPCS);
 		break;
 
         default:
@@ -510,6 +516,7 @@ unsigned int cpm_set_clock(cgu_clock clock_name, unsigned int clock_hz)
 
         return actual_clock;
 }
+EXPORT_SYMBOL(cpm_set_clock);
 
  /*
   * Control UHC phy, if en is NON-ZERO, enable the UHC phy, otherwise disable

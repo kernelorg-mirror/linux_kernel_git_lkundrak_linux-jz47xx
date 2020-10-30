@@ -19,10 +19,19 @@
 #include <asm/system.h>
 #include <asm/jzsoc.h>
 
+#define RECOVERY_SIGNATURE	0x52454359	/* means "RECOVERY" */
 void jz_restart(char *command)
 {
 #if 1
 	printk("Restarting after 4ms\n");
+#if defined(CONFIG_JZ_RECOVERY_SUPPORT)
+	if ((command != NULL) && !strcmp(command, "recovery")) {
+		printk("After restart will goto REVCOVERY mode!");
+		cpm_set_scrpad(RECOVERY_SIGNATURE);
+	} else {
+		cpm_set_scrpad(0);
+	}
+#endif
 
 	REG_WDT_WCSR = WCSR_PRESCALE4 | WCSR_CLKIN_EXT;
 	REG_WDT_WCNT = 0;

@@ -192,6 +192,7 @@ static int cgm_read_proc (char *page, char **start, off_t off,
 			div[__cpm_get_pdiv()]
 		);
 	len += sprintf (page+len, "PLL Freq        : %3d.%02d MHz\n", TO_MHZ(cpm_get_pllout()));
+	len += sprintf (page+len, "PLL1 Freq	   : %3d.%02d MHZ\n", TO_MHZ(cpm_get_pllout1()));
 	len += sprintf (page+len, "CCLK            : %3d.%02d MHz\n", TO_MHZ(cpm_get_clock(CGU_CCLK)));
 	len += sprintf (page+len, "HCLK            : %3d.%02d MHz\n", TO_MHZ(cpm_get_clock(CGU_HCLK)));
 	len += sprintf (page+len, "MCLK            : %3d.%02d MHz\n", TO_MHZ(cpm_get_clock(CGU_MCLK)));
@@ -1006,7 +1007,7 @@ static int imem1_write_proc(struct file *file, const char *buffer, unsigned long
 	} else if ((val >= 0) && (val <= IMEM1_MAX_ORDER)) {
 		/* allocate 2^val pages */
 		imem1_alloc(val);
-	} else {			
+	} else {
 		/* free buffer which phys_addr is val */
 		imem_free(val);
 	}
@@ -1027,6 +1028,46 @@ static int fpu_write_proc(struct file *file, const char *buffer, unsigned long c
 	jz4760_fpu_init((unsigned int)buffer);
 	return count;
 }
+
+static int idle_write_proc(struct file *file, const char *buffer, unsigned long count, void *data)
+{
+	unsigned long icmr0 = INREG32(INTC_ICMR(0));
+	unsigned long icmr1 = INREG32(INTC_ICMR(1));
+	unsigned long cpuflags;
+
+	printk("===>enter idle\n");
+	local_irq_save(cpuflags);
+
+	/* Mask all interrupts*/
+	OUTREG32(INTC_ICMSR(0), 0xffffffff);
+	OUTREG32(INTC_ICMSR(1), 0x7ff);
+
+	CMSREG32(CPM_LCR, LCR_LPM_IDLE, LCR_LPM_MASK);
+	__gpio_as_irq_fall_edge(GPIO_POWER_ON);
+	__gpio_ack_irq(GPIO_POWER_ON);
+	__gpio_unmask_irq(GPIO_POWER_ON);
+	__intc_unmask_irq(IRQ_GPIO0 - (GPIO_POWER_ON/32));
+
+	__asm__(".set\tmips3\n\t"
+		"sync\n\t"
+		"wait\n\t"
+		"nop\n\t"
+		"nop\n\t"
+		"nop\n\t"
+		"nop\n\t"
+		".set\tmips0");
+
+	printk("===>leave idle\n");
+
+	OUTREG32(INTC_ICMR(0), icmr0);
+	OUTREG32(INTC_ICMR(1), icmr1);
+
+	local_irq_restore(cpuflags);
+	CLRREG32(CPM_RSR, RSR_PR | RSR_WR | RSR_P0R);
+
+	return count;
+}
+
 
 /*
  * /proc/jz/xxx entry
@@ -1149,7 +1190,7 @@ static int __init jz_proc_init(void)
 
                 printk("Total %dMB memory1 at 0x%x was reserved for IPU\n",
                        (unsigned int)((1 << IMEM1_MAX_ORDER) * PAGE_SIZE)/1000000, jz_imem1_base);
-        } 
+        }
         else
            printk("NOT enough memory for imem1\n");
 
@@ -1160,6 +1201,13 @@ static int __init jz_proc_init(void)
 	if (res) {
 		res->read_proc = NULL;
 		res->write_proc = fpu_write_proc;
+		res->data = NULL;
+	}
+
+	res = create_proc_entry("idle", 0644, proc_jz_root);
+	if (res) {
+		res->read_proc = NULL;
+		res->write_proc = idle_write_proc;
 		res->data = NULL;
 	}
 

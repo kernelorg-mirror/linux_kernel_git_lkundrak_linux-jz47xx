@@ -54,11 +54,71 @@
 #define KEY_NUM		ARRAY_SIZE(board_buttons)
 
 //#define KEY_FOR_MPLAYER
-#define KEY_FOR_CUR_TEST
+//#define KEY_FOR_CUR_TEST
+#define KEY_FOR_RECOVERY
 /*
  * GPIO Buttons,
  * .code conforms with android/build/target/board/<boardname>/<boardname>-keypad.kl
  */
+#ifdef KEY_FOR_RECOVERY
+ static struct gpio_keys_button board_buttons[] = {
+#ifdef GPIO_CALL
+	{
+		.gpio		= GPIO_CALL,
+		.code   	= KEY_SEND,
+		.desc		= "call key",
+		.active_low	= ACTIVE_LOW_CALL,
+	},
+#endif
+#ifdef GPIO_HOME
+	{
+		.gpio		= GPIO_HOME,
+		.code   	= KEY_HOME,
+		.desc		= "home key",
+		.active_low	= ACTIVE_LOW_HOME,
+	},
+#endif
+#ifdef GPIO_BACK
+	{
+		.gpio		= GPIO_BACK,
+		.code   	= KEY_BACK,
+		.desc		= "back key",
+		.active_low	= ACTIVE_LOW_BACK,
+	},
+#endif
+#ifdef GPIO_MENU
+	{
+		.gpio		= GPIO_MENU,
+		.code   	= KEY_MENU,
+		.desc		= "menu key",
+		.active_low	= ACTIVE_LOW_MENU,
+	},
+#endif
+#ifdef GPIO_ENDCALL
+	{
+		.gpio		= GPIO_ENDCALL,
+		.code   	= KEY_END,
+		.desc		= "end call key",
+		.active_low	= ACTIVE_LOW_ENDCALL,
+	},
+#endif
+#ifdef GPIO_VOLUMEDOWN
+	{
+		.gpio		= GPIO_VOLUMEDOWN,
+		.code   	= KEY_VOLUMEDOWN,
+		.desc		= "volum down key",
+		.active_low	= ACTIVE_LOW_VOLUMEDOWN,
+	},
+	{
+		.gpio		= GPIO_VOLUMEUP,
+		.code   	= KEY_VOLUMEUP,
+		.desc		= "volum up key",
+		.active_low	= ACTIVE_LOW_VOLUMEUP,
+	},
+#endif
+};
+#endif
+
 #ifdef KEY_FOR_MPLAYER
 static struct gpio_keys_button board_buttons[] = {
 	{
@@ -131,6 +191,12 @@ static struct gpio_keys_button board_buttons[] = {
 		.code   	= KEY_F4,
 		.desc		= "hibernation",
 		.active_low	= ACTIVE_LOW_SW8,
+	},
+	{
+		.gpio		= GPIO_SW6,
+		.code   	= KEY_F5,
+		.desc		= "idle",
+		.active_low	= ACTIVE_LOW_SW6,
 	},
 };
 #endif	/* KEY_FOR_CUR_TEST */

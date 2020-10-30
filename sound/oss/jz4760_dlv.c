@@ -35,6 +35,8 @@
 #include "jz4760_dlv.h"
 #include "jz_i2s_dbg.h"
 
+// Hanvon
+//static int spk_state;//add by wll
 
 //#define ANTI_POP_TIMER
 #define ANTI_POP_WORK_STRUCT
@@ -50,6 +52,26 @@
     #error "Error: both ANTI_POP_TIMER and ANTI_POP_TIMER are undefined."
   #endif
 #endif
+
+#define switch_SB_LINE_IN(pwrstat)                                      \
+do {                                                            \
+        dlv_write_reg_bit(DLV_REG_PMR1, pwrstat, PMR1_SB_LINE); \
+                                                                \
+} while (0)
+
+#define switch_SB_ADC(pwrstat)                                  \
+do {                                                            \
+        dlv_write_reg_bit(DLV_REG_PMR2, pwrstat, PMR2_SB_ADC);  \
+} while (0)
+
+#define switch_SB_MIC1(pwrstat)                                 \
+do {                                                            \
+        dlv_write_reg_bit(DLV_REG_PMR1, pwrstat, PMR1_SB_MIC1); \
+        dlv_write_reg_bit(DLV_REG_PMR1, pwrstat, PMR1_SB_MIC2); \
+        dlv_write_reg_bit(DLV_REG_PMR1, pwrstat, PMR1_SB_MICBIAS);\
+                                                                \
+} while (0)
+
 
 enum device_t {
 	SND_DEVICE_DEFAULT = 0,
@@ -85,40 +107,40 @@ extern int gstate_dock;
 
 #define DLV_LOCK()								\
 	do{											\
-		spin_lock(g_dlv_sem_lock);				\
+		spin_lock(&g_dlv_sem_lock);				\
 		if(g_dlv_sem)							\
 			down(g_dlv_sem);					\
-		spin_unlock(g_dlv_sem_lock);			\
+		spin_unlock(&g_dlv_sem_lock);			\
 		DLV_DEBUG_SEM("dlvsemlock lock\n");		\
 	}while(0)
 
 #define DLV_UNLOCK()							\
 	do{											\
-		spin_lock(g_dlv_sem_lock);				\
+		spin_lock(&g_dlv_sem_lock);				\
 		if(g_dlv_sem)							\
 			up(g_dlv_sem);						\
-		spin_unlock(g_dlv_sem_lock);			\
+		spin_unlock(&g_dlv_sem_lock);			\
 		DLV_DEBUG_SEM("dlvsemlock unlock\n");		\
 	}while(0)
 
 #define DLV_LOCKINIT()							\
 	do{											\
-		spin_lock(g_dlv_sem_lock);										\
+		spin_lock(&g_dlv_sem_lock);										\
 		if(g_dlv_sem == NULL)											\
 			g_dlv_sem = (struct semaphore *)vmalloc(sizeof(struct semaphore)); \
 		if(g_dlv_sem)													\
 			init_MUTEX_LOCKED(g_dlv_sem);								\
-		spin_unlock(g_dlv_sem_lock);									\
+		spin_unlock(&g_dlv_sem_lock);									\
 		DLV_DEBUG_SEM("dlvsemlock init\n");									\
 	}while(0)
 
 #define DLV_LOCKDEINIT()						\
 	do{											\
-		spin_lock(g_dlv_sem_lock);				\
+		spin_lock(&g_dlv_sem_lock);				\
 		if(g_dlv_sem)							\
 			vfree(g_dlv_sem);					\
 		g_dlv_sem = NULL;						\
-		spin_unlock(g_dlv_sem_lock);			\
+		spin_unlock(&g_dlv_sem_lock);			\
 		DLV_DEBUG_SEM("dlvsemlock deinit\n");		\
 	}while(0)
 
@@ -137,6 +159,7 @@ static unsigned int g_volumes[SND_DEVICE_COUNT];
 */
 
 /* Audio route ops */
+static void dlv_anti_pop_part(void);
 static void dlv_enable_hp_out(void);
 static void dlv_disable_hp_out(void);
 static void dlv_enable_btl(void);
@@ -148,6 +171,7 @@ static void dlv_disable_receiver(void);
 static void dlv_enable_line_out(void);
 static void dlv_disable_line_out(void);
 static void dlv_enable_line_in_record(int insel);
+static void dlv_set_line_in(void);
 static void dlv_disable_line_in_record(void);
 static void dlv_enable_line_in_bypass_hp(void);
 static void dlv_disable_line_in_bypass_hp(void);
@@ -244,7 +268,6 @@ void dlv_write_reg(int addr, int val)
 static inline void dlv_sleep_wait_bitset(int reg, unsigned bit, int stime, int line)
 {
 	while(!(dlv_read_reg(reg) & (1 << bit))) {
-		printk("DLV waiting reg(%2x) bit(%2x) set %d \n",reg, bit, line);
 		msleep(stime);
 	}
 }
@@ -252,7 +275,7 @@ static inline void dlv_sleep_wait_bitset(int reg, unsigned bit, int stime, int l
 static inline void dlv_sleep_wait_bitclear(int reg, unsigned bit, int stime)
 {
 	while((dlv_read_reg(reg) & (1 << bit)))
-	      msleep(stime);
+		msleep(stime);
 }
 
 /**
@@ -279,7 +302,7 @@ static int dlv_write_reg_bit(int addr, int bitval, int mask_bit)
  * DLV CODEC operations routines
  */
 
-static inline void turn_on_dac(void)
+static inline void turn_on_dac(int timeout)
 {
 	if(__dlv_get_dac_mute()){
 		/* clear IFR_GUP */
@@ -287,11 +310,11 @@ static inline void turn_on_dac(void)
 		/* turn on dac */
 		__dlv_disable_dac_mute();
 		/* wait IFR_GUP set */
-		dlv_sleep_wait_bitset(0xb, IFR_GUP, 100,__LINE__);
+		dlv_sleep_wait_bitset(0xb, IFR_GUP, timeout,__LINE__);
 	}
 }
 
-static inline void turn_off_dac(void)
+static inline void turn_off_dac(int timeout)
 {
  	if (!(__dlv_get_dac_mute())){
 		/* clear IFR_GDO */
@@ -299,7 +322,7 @@ static inline void turn_off_dac(void)
 		/* turn off dac */
 		__dlv_enable_dac_mute();
 		/* wait IFR_GDO set */
-		dlv_sleep_wait_bitset(0xb, IFR_GUP, 100,__LINE__);
+		dlv_sleep_wait_bitset(0xb, IFR_GDO, timeout,__LINE__);
 	}
 }
 
@@ -326,14 +349,38 @@ static inline void turn_off_sb_hp(void)
         	dlv_sleep_wait_bitset(0xb, IFR_RDO, 100,__LINE__);
 	}
 }
+void dump_aic_regs2(const char *str)
+{
+	char *regname[] = {"aicfr","aiccr","aiccr1","aiccr2","i2scr","aicsr","acsr","i2ssr"};
+	int i;
+	unsigned int addr;
+
+	printk("AIC regs dump, %s\n", str);
+	for (i = 0; i < 0x1c; i += 4) {
+		addr = 0xb0020000 + i;
+		printk("%s\t0x%08x -> 0x%08x\n", regname[i/4], addr, *(unsigned int *)addr);
+	}
+}
+
 
 static void dlv_shutdown(void) {
 	unsigned long start_time = jiffies;
-
-	__dlv_enable_hp_mute();
-	udelay(500);
-	turn_off_dac();
+#if 0			      /* Hanvon */
+	spk_state=__gpio_get_pin(GPIO_SPK_SHUD);
+	__gpio_clear_pin(GPIO_SPK_SHUD);
+#endif
+	turn_off_dac(5);
+	// wll@20101020
+	//dump_dlv_regs(__FUNCTION__);
+	//dump_aic_regs2(__FUNCTION__);
+        __aic_write_tfifo(0x0);
+        __aic_write_tfifo(0x0);
+	__i2s_enable_replay();
+	msleep(1);
+	//__i2s_disable_replay();
 	turn_off_sb_hp();
+	mdelay(1);
+	__dlv_enable_hp_mute();
  	mdelay(1);
 	__dlv_switch_sb_dac(POWER_OFF);
 
@@ -370,6 +417,10 @@ static void dlv_init(void)
 	__dlv_set_irq_flag(0x3f);
 
 	__dlv_set_12m_crystal();
+	//__dlv_set_10kohm_load(); //1uF
+	__dlv_set_16ohm_load(); // 220uF
+
+        dlv_anti_pop_part();
 
 	g_current_out_dev = SND_DEVICE_SPEAKER;
 
@@ -484,6 +535,9 @@ static void dlv_get_mixer_info(mixer_info *old_info)
 	strncpy(old_info->name, "Jz internal codec dlv on jz4760", sizeof(old_info->name));
 }
 
+
+//static void dlv_set_replay_volume(int val);
+
 static void dlv_turn_off(int mode)
 {
 	ENTER();
@@ -503,9 +557,12 @@ static void dlv_turn_off(int mode)
 		printk("JZ DLV: Close REPLAY\n");
 		//dlv_disable_receiver();
 		//dlv_shutdown();
+		//dlv_set_replay_volume(0);
 		__dlv_enable_hp_mute();
 		udelay(500);
-		turn_off_dac();
+		turn_off_dac(5);
+		__aic_write_tfifo(0x0);
+		__aic_write_tfifo(0x0);
 		//nothing
 	} else if (mode & RECORD) {
 		printk("JZ DLV: Close RECORD\n");
@@ -582,7 +639,11 @@ static int dlv_set_data_width(unsigned int mode, unsigned int width)
 
 static int dlv_mute(int val)
 {
-	return dlv_write_reg_bit(DLV_REG_CR2, val ? 1 : 0, CR2_DAC_MUTE);
+	if (val)
+		turn_off_dac(10);
+	else
+		turn_on_dac(10);
+	return 0;
 }
 
 void dump_dlv_regs(const char * str)
@@ -621,15 +682,20 @@ void board_set_record(void)
 static struct work_struct dlv_anti_pop_work;
 #endif
 
+static int first_start = 1;
+
 static void dlv_anti_pop_part(void)
 {
 	unsigned start_time = jiffies;
 
-	__dlv_switch_sb(POWER_ON);
-	msleep(10);
+	if (first_start) {
+		first_start = 0;
+		__dlv_switch_sb(POWER_ON);
+		mdelay(300);
 
-	__dlv_switch_sb_sleep(POWER_ON);
-	msleep(10);
+		__dlv_switch_sb_sleep(POWER_ON);
+		mdelay(400);
+	}
 
 	__dlv_switch_sb_dac(POWER_ON);
 	udelay(500);
@@ -646,11 +712,17 @@ static void dlv_anti_pop_part(void)
  *
  * Perform an anti-pop startup sequence with msleep (block operation).
  */
+
 static void dlv_anti_pop_work_handler(struct work_struct *work)
 {
 	dlv_anti_pop_part();
-	turn_on_dac();
+	turn_on_dac(10);
 	__dlv_disable_hp_mute();
+
+#if 0
+	if(spk_state==1)
+		__gpio_set_pin(GPIO_SPK_SHUD);
+#endif
 
 #ifdef CONFIG_JZ4760_PT701
 	/* if headphone not attached */
@@ -847,7 +919,6 @@ static void dlv_anti_pop(int mode)
 	case CODEC_RMODE:
 		break;
 	case CODEC_WMODE:
-		printk(">>>>>>>>>>>>>>>>1: dlv_anti_pop\n");
 		/* Call work handler directly to anti-pop at system start.
 		 * Notice that this is block operation...
 		 * We use this way to ensure the operation of device openning
@@ -855,7 +926,6 @@ static void dlv_anti_pop(int mode)
 		 */
 		if (__dlv_get_sb_hp() != POWER_ON){
 			should_up = 1;
-			printk(">>>>>>>>>>>>>>>>2: dlv_anti_pop\n");
 			dlv_anti_pop_part();
 		}
 		break;
@@ -881,8 +951,20 @@ static void dlv_set_replay_volume(int val)
 	 * val = 95;
 	 */
 
-	fixed_vol = 30 * (100 - val) / 100;
+	fixed_vol = 6 +  (25 * (100 - val) / 100);
+#ifdef SNR_TEST
+	dlv_write_reg(0x10, 2);
+	dlv_write_reg(0x11, 2);
+#endif
 	__dlv_set_hp_volume(fixed_vol);
+
+	if (val == 0) {
+		__dlv_set_godr(0x1f | 0x80);
+		dlv_mute(1);
+	} else {
+		__dlv_set_godr(0x0 | 0x80);
+		dlv_mute(0);
+	}
 
 	DPRINT_CODEC("$$$$$ val = %d, DLV_REG_CGR1 = 0x%02x\n",
 		     val, dlv_read_reg(DLV_REG_GCR1));
@@ -896,9 +978,14 @@ static void dlv_set_mic_volume(int val)
 
 	ENTER();
 
+#ifdef JZDLV_USE_AGC
+	fixed_vol = 15 * (100 - val) / 100;
+	dlv_write_reg(0x15, (1 << 7) | (val << 2)); /* target: 0x0~0x3c */
+#else
 	fixed_vol = 31 * val / 100;
 	__dlv_set_gidr(fixed_vol | 0x80);
 	//__dlv_set_mic_1_volume(fixed_vol);
+#endif
 
 	LEAVE();
 }
@@ -913,7 +1000,6 @@ static void dlv_set_mic_volume(int val)
  */
 static void dlv_enable_hp_out(void)
 {
-	printk("[-- dlv route --] %s\n", __FUNCTION__);
 	__dlv_enable_nomad();
 	__dlv_disable_dac_right_only();
 	__dlv_set_outsel(DAC_OUTPUT);
@@ -923,6 +1009,7 @@ static void dlv_enable_hp_out(void)
 
 	__dlv_switch_sb_aip(POWER_ON);
 	mdelay(1);
+#if 0
 	__dlv_switch_sb(POWER_ON);
 	// reference up time
 	mdelay(300);
@@ -935,6 +1022,7 @@ static void dlv_enable_hp_out(void)
 	__dlv_disable_hp_mute();
 	mdelay(1);
 	turn_on_sb_hp();
+#endif
 
 //	mdelay(300);
 //	__dlv_disable_dac_mute();
@@ -946,10 +1034,9 @@ static void dlv_enable_hp_out(void)
  */
 static void dlv_disable_hp_out(void)
 {
-	printk("[-- dlv route --] %s\n", __FUNCTION__);
 	turn_off_sb_hp();
 	__dlv_enable_hp_mute();
-	turn_off_dac();
+	turn_off_dac(5);
 	//__dlv_switch_sb_dac(POWER_ON);
 	mdelay(10);
 }
@@ -960,7 +1047,6 @@ static void dlv_disable_hp_out(void)
  */
 static void dlv_enable_btl(void)
 {
-	printk("[-- dlv route --] %s\n", __FUNCTION__);
 	if (__dlv_get_sb_hp() != POWER_ON) {
 		__dlv_switch_sb_hp(POWER_ON);
 		dlv_sleep_wait_bitset(0xb, IFR_RUP, 100,__LINE__);
@@ -986,7 +1072,6 @@ static void dlv_enable_btl(void)
  */
 static void dlv_disable_btl(void)
 {
-	printk("[-- dlv route --] %s\n", __FUNCTION__);
 
 	__dlv_switch_sb_btl(POWER_OFF);
 	__dlv_switch_sb_line_out(POWER_OFF);
@@ -1000,7 +1085,6 @@ static void dlv_disable_btl(void)
  */
 static void dlv_enable_speaker(void)
 {
-	printk("[-- dlv route --] %s\n", __FUNCTION__);
 	dlv_enable_btl();
 }
 
@@ -1010,7 +1094,6 @@ static void dlv_enable_speaker(void)
  */
 static void dlv_disable_speaker(void)
 {
-	printk("[-- dlv route --] %s\n", __FUNCTION__);
 	dlv_disable_btl();
 
 }
@@ -1021,7 +1104,6 @@ static void dlv_disable_speaker(void)
  */
 static void dlv_enable_receiver(void)
 {
-	printk("[-- dlv route --] %s\n", __FUNCTION__);
 //	__dlv_set_16ohm_load();
 //	__dlv_set_10kohm_load();
 
@@ -1034,7 +1116,6 @@ static void dlv_enable_receiver(void)
  */
 static void dlv_disable_receiver(void)
 {
-	printk("[-- dlv route --] %s\n", __FUNCTION__);
 
 	dlv_disable_hp_out();
 }
@@ -1045,7 +1126,6 @@ static void dlv_disable_receiver(void)
  */
 static void dlv_enable_line_out(void)
 {
-	printk("[-- dlv route --] %s\n", __FUNCTION__);
 
 	__dlv_switch_sb_dac(POWER_ON);
 	if (__dlv_get_sb_hp() != POWER_ON) {
@@ -1072,20 +1152,62 @@ static void dlv_enable_line_out(void)
  */
 static void dlv_disable_line_out(void)
 {
-	printk("[-- dlv route --] %s\n", __FUNCTION__);
 	//DUMP_CODEC_REGS("after dlv_disable_line_out\n");
 }
 
 /**
  * Enable LINE IN record mode
+
  *
  * insel:	1	line in left channel
  * insel:	2	line in right channel
  * insel:	3	line in left & right channels
  */
+static void dlv_set_line(int val)
+{
+        int cur_vol;
+
+        ENTER();
+        /* set gain */
+        cur_vol = 31 * val / 100;
+        cur_vol &= 0x1f;
+        /* ???
+        dlv_write_reg(11, cur_vol);//GO1L
+        dlv_write_reg(12, cur_vol);//GO1R
+        */
+
+        dlv_write_reg(DLV_REG_GCR3, val);//GIL,GIR
+        dlv_write_reg(DLV_REG_GCR4, val);//GIL,GIR
+        LEAVE();
+}
+
+static void dlv_set_line_in(void)
+{
+        printk("[-- route --] %s\n", __FUNCTION__);
+
+        dlv_write_reg_bit(DLV_REG_CR2, 0, CR2_NOMAD);
+        dlv_write_reg_bit(DLV_REG_AGC1, 0, AGC1_AGCEN);//AGC1.AGC_EN->0
+        dlv_write_reg_bit(DLV_REG_CR3, 0, CR3_MICDIFF);
+        dlv_write_reg_bit(DLV_REG_PMR1, 0, PMR1_SB_AIP);
+
+        schedule_timeout(2);
+
+        dlv_write_reg_bit(DLV_REG_CR1, 1, CR1_BTL_MUTE);
+        dlv_write_reg_bit(DLV_REG_CR1, 1, CR1_LINEOUT_MUTE);
+        dlv_write_reg_bit(DLV_REG_PMR2, 1, PMR2_SB_LOUT);
+        dlv_write_reg_bit(DLV_REG_PMR2, 1, PMR2_SB_BTL);
+
+        switch_SB_LINE_IN(POWER_ON);
+        __dlv_set_insel(LINE_INPUT);
+
+        switch_SB_MIC1(POWER_OFF);
+        switch_SB_ADC(POWER_ON);
+}
+
+
+
 static void dlv_enable_line_in_record(int insel)
 {
-	printk("[-- dlv route --] %s\n", __FUNCTION__);
 
 	dlv_write_reg_bit(DLV_REG_AGC1, 0, AGC1_AGCEN);//AGC1.AGC_EN->0
 
@@ -1110,7 +1232,6 @@ static void dlv_enable_line_in_record(int insel)
  */
 static void dlv_disable_line_in_record(void)
 {
-	printk("[-- dlv route --] %s\n", __FUNCTION__);
 	//DUMP_CODEC_REGS("after dlv_disable_line_in\n");
 }
 
@@ -1121,7 +1242,6 @@ static void dlv_disable_line_in_record(void)
  */
 static void dlv_enable_line_in_bypass_hp(void)
 {
-	printk("[-- dlv route --] %s\n", __FUNCTION__);
 
 	// Yunfeng@Jul27'10 added for FM's audio path
 	__dlv_switch_sb(POWER_ON);
@@ -1154,7 +1274,6 @@ static void dlv_enable_line_in_bypass_hp(void)
  */
 static void dlv_disable_line_in_bypass_hp(void)
 {
-	printk("[-- dlv route --] %s\n", __FUNCTION__);
 }
 
 /**
@@ -1164,7 +1283,6 @@ static void dlv_disable_line_in_bypass_hp(void)
  */
 static void dlv_enable_line_in_bypass_btl(void)
 {
-	printk("[-- dlv route --] %s\n", __FUNCTION__);
 
 	__dlv_switch_sb(POWER_ON);
 	__dlv_switch_sb_sleep(POWER_ON);
@@ -1199,7 +1317,6 @@ static void dlv_enable_line_in_bypass_btl(void)
  */
 static void dlv_disable_line_in_bypass_btl(void)
 {
-	printk("[-- dlv route --] %s\n", __FUNCTION__);
 
 	__dlv_set_outsel(DAC_OUTPUT);
 	__dlv_switch_sb_bypass(POWER_OFF);
@@ -1231,9 +1348,9 @@ static void dlv_disable_rec_2_dac(void)
  */
 static void dlv_enable_mic_2(void)
 {
+	static int first = 1;
 	ENTER();
 
-	printk("[-- dlv route --] %s\n", __FUNCTION__);
 
 	dlv_write_reg(DLV_REG_CCR2, 0x29);
 
@@ -1262,22 +1379,51 @@ static void dlv_enable_mic_2(void)
 	__dlv_enable_mic_diff();
 #endif
 
+	__dlv_enable_mic_diff();
+
 	/* For z800, main MIC is connected to MIC2 of JZ4760 */
 	__dlv_set_insel(MIC2_TO_LR);
 
 	__dlv_set_mic_mono();
 
 	__dlv_enable_adc_right_only();
-
+#if 0
 	/* Depend on board situation. For z800, we set max. */
+#if 0
+	/* max */
 	__dlv_set_gim(0x3f);
 	__dlv_set_gidr(0x9f);
+#endif
+
+#if 1
+	/* for record test */
+	__dlv_set_gim(0x3f);
+	__dlv_set_gidr(0x80);
+#endif
+
+#if 0
+	/* min */
+	__dlv_set_gim(0x0);
+	__dlv_set_gidr(0x8f);
+	//__dlv_set_gidr(0x80);
+	//__dlv_set_gidl(0x0);
+#endif
+#endif
 
 	__dlv_switch_sb_mic2(POWER_ON);
 
-	__dlv_disable_agc();
+	if (first) {
+		dlv_write_reg(0x15, 0x0); /* target: 0x0~0x3c */
+		dlv_write_reg(0x16, (1 << 7) | (0x2<< 4) | dlv_read_reg(0x16));  /* noise gate[7 6:4] & hold[3:0] */
+		dlv_write_reg(0x17, 0x0);			   /* ATK[7:4] and DCY[3:0] */
+		dlv_write_reg(0x18, 0x1f);			   /* AGC_MAX */
+		dlv_write_reg(0x19, 0x0);			   /* AGC_MIN */
+		first = 0;
+	}
+	//__dlv_disable_agc();
+	__dlv_enable_agc();
 
-	dump_dlv_regs("enable mic2");
+//	dump_dlv_regs("enable mic2");
 
 	//DUMP_CODEC_REGS("leave dlv_enable_mic_2\n");
 	//dump_dlv_regs("leave dlv_enable_mic_2\n");
@@ -1290,7 +1436,6 @@ static void dlv_enable_mic_2(void)
  */
 static void dlv_disable_mic_2(void)
 {
-	printk("[-- dlv route --] %s\n", __FUNCTION__);
 	__dlv_switch_sb_mic2(POWER_OFF);
 	//DUMP_CODEC_REGS("leave dlv_disable_mic_2\n");
 }
@@ -1303,7 +1448,6 @@ static void dlv_enable_mic_1(void)
 {
 	ENTER();
 
-	printk("[-- dlv route --] %s\n", __FUNCTION__);
 
 	dlv_write_reg(DLV_REG_CCR2, 0x29);
 
@@ -1350,6 +1494,12 @@ static void dlv_enable_mic_1(void)
 	__dlv_set_gidr(0x9f);
 #endif
 
+#if 0
+	/* for record test */
+	__dlv_set_gim(0x3f);
+	__dlv_set_gidr(0x80);
+#endif
+
 #if 1
 	/* min */
 	__dlv_set_gim(0x0);
@@ -1362,7 +1512,7 @@ static void dlv_enable_mic_1(void)
 
 	__dlv_disable_agc();
 
-	dump_dlv_regs("enable mic1");
+//	dump_dlv_regs("enable mic1");
 
 	//DUMP_CODEC_REGS("leave dlv_enable_mic_2\n");
 	//dump_dlv_regs("leave dlv_enable_mic_2\n");
@@ -1375,7 +1525,6 @@ static void dlv_enable_mic_1(void)
  */
 static void dlv_disable_mic_1(void)
 {
-	printk("[-- dlv route --] %s\n", __FUNCTION__);
 	__dlv_switch_sb_mic1(POWER_OFF);
 	//DUMP_CODEC_REGS("leave dlv_disable_mic_1\n");
 }
@@ -1389,7 +1538,6 @@ static void dlv_disable_mic_1(void)
  */
 static void dlv_set_device(struct snd_device_config *snd_dev_cfg)
 {
-	printk("[-- dlv route --] %s\n", __FUNCTION__);
 
 	dlv_enable_hp_out();
 //	__dlv_disable_hp_mute();
@@ -1449,8 +1597,6 @@ static void dlv_set_device(struct snd_device_config *snd_dev_cfg)
 #if 0
 static void dlv_set_device(struct snd_device_config *snd_dev_cfg)
 {
-	printk("[-- dlv route --] %s\n", __FUNCTION__);
-
 	switch (snd_dev_cfg->device) {
 	case SND_DEVICE_HANDSET:
 		dlv_enable_receiver();
@@ -1572,6 +1718,8 @@ static void dlv_resume(void)
 static int jzdlv_ioctl(void *context, unsigned int cmd, unsigned long arg)
 {
 	int ret = 0;
+	int start_jiffies = 0;
+	int end_jiffies = 0;
 	ENTER();
 	DUMP_CODEC_REGS(__FUNCTION__);
 	DPRINT_CODEC("[dlv IOCTL]++++++++++++++++++++++++++++\n");
@@ -1584,8 +1732,12 @@ static int jzdlv_ioctl(void *context, unsigned int cmd, unsigned long arg)
 	switch (cmd) {
 	case CODEC_FIRST_OUTPUT:
 //		dlv_set_replay_volume(greplay_volume);
-		__dlv_disable_dac_mute();
+		//__dlv_disable_dac_mute();
+		start_jiffies = jiffies;
+		turn_on_dac(5);
 		__dlv_disable_hp_mute();
+		end_jiffies = jiffies;
+		printk("turn on DAC_MUTE duration: %d\n", end_jiffies - start_jiffies);
 		break;
 
 	case CODEC_INIT:
@@ -1646,6 +1798,12 @@ static int jzdlv_ioctl(void *context, unsigned int cmd, unsigned long arg)
 		break;
 
 	case CODEC_SET_RECORD:
+#if 0
+		if (arg == USE_LINEIN)
+			dlv_set_line_in();
+		else if (arg == USE_MIC)
+			board_set_record();
+#endif
 		board_set_record();
 		break;
 
@@ -1678,9 +1836,7 @@ static int jzdlv_ioctl(void *context, unsigned int cmd, unsigned long arg)
 		break;
 
 	case CODEC_SET_LINE:
-		//dlv_set_line(arg);
-		printk("JZ DLV: should not run here -- CODEC_SET_LINE\n");
-		BUG_ON(1);
+		dlv_set_line(arg);
 		break;
 
 	case CODEC_EACH_TIME_INIT:
@@ -1897,7 +2053,7 @@ _ensure_stable:
 		}
 	}
 
-	spin_lock_irqsave(dlv_irq_lock, flags);
+	spin_lock_irqsave(&dlv_irq_lock, flags);
 
 	/* Clear current irq flag */
 	__dlv_set_irq_flag(dlv_ifr);
@@ -1905,7 +2061,7 @@ _ensure_stable:
 	/* Unmask SCMC & JACK (ifdef HP_SENSE_DETECT) */
 	__dlv_set_irq_mask(ICR_COMMON_MASK);
 
-	spin_unlock_irqrestore(dlv_irq_lock, flags);
+	spin_unlock_irqrestore(&dlv_irq_lock, flags);
 
 	/* If the jack status has changed, we have to redo the process. */
 	if (dlv_ifr & (1 << IFR_JACKE)) {
@@ -1934,7 +2090,7 @@ static irqreturn_t dlv_codec_irq(int irq, void *dev_id)
 	unsigned int aic_reg;
 	unsigned long flags;
 
-	spin_lock_irqsave(dlv_irq_lock, flags);
+	spin_lock_irqsave(&dlv_irq_lock, flags);
 
 	dlv_ifr = __dlv_get_irq_flag();
 	dlv_icr = __dlv_get_irq_mask();
@@ -1957,12 +2113,12 @@ static irqreturn_t dlv_codec_irq(int irq, void *dev_id)
 		/* Unmask SCMC & JACK (ifdef HP_SENSE_DETECT) */
 //		__dlv_set_irq_mask(ICR_COMMON_MASK);
 
-		spin_unlock_irqrestore(dlv_irq_lock, flags);
+		spin_unlock_irqrestore(&dlv_irq_lock, flags);
 		return IRQ_HANDLED;
 
 	} else {
 
-		spin_unlock_irqrestore(dlv_irq_lock, flags);
+		spin_unlock_irqrestore(&dlv_irq_lock, flags);
 
 		if (handling_scmc == 0) {
 			handling_scmc = 1;
@@ -2023,7 +2179,7 @@ static irqreturn_t dlv_codec_irq(int irq, void *dev_id)
 	unsigned int aic_reg;
 	unsigned long flags;
 
-	spin_lock_irqsave(dlv_irq_lock, flags);
+	spin_lock_irqsave(&dlv_irq_lock, flags);
 
 	dlv_ifr = __dlv_get_irq_flag();
 	dlv_icr = __dlv_get_irq_mask();
@@ -2046,11 +2202,11 @@ static irqreturn_t dlv_codec_irq(int irq, void *dev_id)
 		/* Unmask SCMC & JACK (ifdef HP_SENSE_DETECT) */
 		__dlv_set_irq_mask(ICR_COMMON_MASK);
 
-		spin_unlock_irqrestore(dlv_irq_lock, flags);
+		spin_unlock_irqrestore(&dlv_irq_lock, flags);
 		return IRQ_HANDLED;
 
 	} else {
-		spin_unlock_irqrestore(dlv_irq_lock, flags);
+		spin_unlock_irqrestore(&dlv_irq_lock, flags);
 
 		/* Handle SCMC and JACK in work queue. */
 		schedule_work(&dlv_irq_work);
@@ -2139,6 +2295,8 @@ static struct platform_driver jz_hp_switch_driver = {
 static int __init init_dlv(void)
 {
 	int retval;
+
+	printk("=====>enter %s\n", __func__);
 
 
 	cpm_start_clock(CGM_AIC);

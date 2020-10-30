@@ -214,7 +214,11 @@ void init_set(struct i2c_client *client)
 	sensor_write_reg16(client,0x304c,0x85);
 	sensor_write_reg16(client,0x300e,0x39);
 	sensor_write_reg16(client,0x300f,0xa1);//12.5fps -> 25fps
-	sensor_write_reg16(client,0x3011,0x00); /* default 0x00, change ov3640 PCLK DIV here --- by Lutts*/
+#ifdef CONFIG_JZ4810_F4810
+	sensor_write_reg16(client,0x3011,0x5); /* default 0x00, change ov3640 PCLK DIV here --- by Lutts*/
+#else
+	sensor_write_reg16(client,0x3011,0x0); /* default 0x00, change ov3640 PCLK DIV here --- by Lutts*/
+#endif
 	sensor_write_reg16(client,0x3010,0x81);
 	sensor_write_reg16(client,0x302e,0xA0);
 	sensor_write_reg16(client,0x302d,0x00);
@@ -259,8 +263,11 @@ void capture_reg_set(struct i2c_client *client)
 	sensor_write_reg16(client,0x3010,0x20);
 	sensor_write_reg16(client,0x304c,0x81);
 	sensor_write_reg16(client,0x3366,0x10);
-	sensor_write_reg16(client,0x3011,0x00); /* default 0x00, change ov3640 PCLK DIV here --- by lutts */
-
+#ifdef CONFIG_JZ4810_F4810
+	sensor_write_reg16(client,0x3011,0x5); /* default 0x00, change ov3640 PCLK DIV here --- by lutts */
+#else
+	sensor_write_reg16(client,0x3011,0x0); /* default 0x00, change ov3640 PCLK DIV here --- by lutts */
+#endif
 	sensor_write_reg16(client,0x3f00,0x02);//disable overlay
 }
 
@@ -306,7 +313,11 @@ void preview_set(struct i2c_client *client)
 	sensor_write_reg16(client,0x300e,0x39);
 	sensor_write_reg16(client,0x300f,0xa1);//12.5fps -> 25fps
 	sensor_write_reg16(client,0x3010,0x81);
-	sensor_write_reg16(client,0x3011,0x00); /* default: 0x00, change ov3640 PCLK here --- by Lutts */
+#ifdef CONFIG_JZ4810_F4810
+	sensor_write_reg16(client,0x3011,0x5); /* default: 0x00, change ov3640 PCLK here --- by Lutts */
+#else
+	sensor_write_reg16(client,0x3011,0x0); /* default: 0x00, change ov3640 PCLK here --- by Lutts */
+#endif
 	sensor_write_reg16(client,0x302e,0xa0);
 	sensor_write_reg16(client,0x302d,0x00);
 	sensor_write_reg16(client,0x3071,0x82);
@@ -347,7 +358,7 @@ void preview_set(struct i2c_client *client)
 
 	/* slcao */
 	/* HSYNC mode */
-#if 0
+#ifdef CONFIG_JZ4810_F4810
 	value = sensor_read_reg16(client, 0x3646);
 	value |= 0x40;
 

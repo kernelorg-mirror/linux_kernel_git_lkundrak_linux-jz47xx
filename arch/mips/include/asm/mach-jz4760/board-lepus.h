@@ -285,4 +285,6 @@ do {								\
 #define ACTIVE_LOW_SW7   	1
 #define ACTIVE_LOW_SW8     	1
 
+#define JZ_EARLY_UART_BASE UART1_BASE
+
 #endif /* __ASM_JZ4760_LEPUS_H__ */

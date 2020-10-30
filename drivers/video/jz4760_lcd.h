@@ -102,7 +102,7 @@ struct jz4760lcd_info {
  */
 /* AUO */
 #if defined(CONFIG_JZ4760_LCD_AUO_A043FL01V2)
-#if defined(CONFIG_JZ4760_LEPUS) /* board pavo */
+#if defined(CONFIG_JZ4760_LEPUS) || defined(CONFIG_JZ4760B_LEPUS)/* board pavo */
 	#define SPEN		(32*1+29)       /*LCD_CS*/
 	#define SPCK		(32*1+28)       /*LCD_SCL*/
 	#define SPDA		(32*1+21)       /*LCD_SDA*/
@@ -220,7 +220,7 @@ struct jz4760lcd_info {
 /* TRULY_TFTG320240DTSW */
 #if defined(CONFIG_JZ4760_LCD_TRULY_TFTG320240DTSW_16BIT) || defined(CONFIG_JZ4760_LCD_TRULY_TFTG320240DTSW_18BIT)
 
-#if defined(CONFIG_JZ4760_LEPUS)
+#if defined(CONFIG_JZ4760_LEPUS) || defined(CONFIG_JZ4760B_LEPUS)
 #define LCD_RESET_PIN	(32*5+10)// LCD_REV, GPF10
 #else
 #error "Define LCD_RESET_PIN on your board"
@@ -249,7 +249,7 @@ do { \
 #define PANEL_MODE 0x00		/* RGB Dummy */
 #endif
 
-#if defined(CONFIG_JZ4760_LEPUS) /* board LEPUS */
+#if defined(CONFIG_JZ4760_LEPUS) || defined(CONFIG_JZ4760B_LEPUS)/* board LEPUS */
 	#define SPEN	(32*2+29)       //GPB29
 	#define SPCK	(32*2+28)       //GPB28
 	#define SPDA	(32*2+21)       //GPB21
@@ -338,13 +338,19 @@ do { \
 #define MODE 0xc9		/* 8bit serial RGB */
 #endif
 
-#if defined(CONFIG_JZ4760_LEPUS) /* board FuWa */
+#if defined(CONFIG_JZ4760_LEPUS) || defined(CONFIG_JZ4760B_LEPUS)/* board FuWa */
 
 	#define SPEN		(32*2+29)       /*LCD_CS*/
 	#define SPCK		(32*2+28)       /*LCD_SCL*/
 	#define SPDA		(32*2+21)       /*LCD_SDA*/
 	#define LCD_RET 	(32*5+6)       /*LCD_DISP_N use for lcd reset*/
 
+#elif CONFIG_JZ4760_CYGNUS /* board cygnus */
+        #define SPEN            (32*3+13)       /*LCD_CS GPD13*/
+        #define SPCK            (32*4+13)       /*LCD_SCL GPE13*/
+        #define SPDA            (32*1+29)       /*LCD_SDA GPB29*/
+        #define LCD_DISP_N      (32*4+11)       /*LCD_DISP_N use for lcd reset*/
+        #define LCD_RET         (32*4+12)       /*LCD_RESET use for lcd reset*/
 #else
 #error "driver/video/Jzlcd.h, please define SPI pins on your board."
 #endif
@@ -443,7 +449,7 @@ do { \
 #endif	/* CONFIG_JZ4760_LCD_FOXCONN_PT035TN01 or CONFIG_JZ4760_LCD_INNOLUX_PT035TN01_SERIAL */
 
 #if defined(CONFIG_JZ4760_LCD_TOPPOLY_TD043MGEB1)
-#if defined(CONFIG_JZ4760_LEPUS) /* board pavo */
+#if defined(CONFIG_JZ4760_LEPUS) || defined(CONFIG_JZ4760B_LEPUS)/* board pavo */
 	#define SPEN		(32*1+29)       /*LCD_CS*/
 	#define SPCK		(32*1+28)       /*LCD_SCL*/
 	#define SPDA		(32*1+21)       /*LCD_SDA*/
@@ -790,7 +796,7 @@ static void SlcdInit(void)
 
 }
 
-#if defined(CONFIG_JZ4760_LEPUS)
+#if defined(CONFIG_JZ4760_LEPUS) || defined(CONFIG_JZ4760B_LEPUS)
 #define PIN_CS_N 	(32*1+29)	/* a low voltage */
 #define PIN_RD_N 	(32*2+9)	/* LCD_DE: GP C9, a high voltage */
 #define PIN_RESET_N 	(32*5+10)	/* LCD_REV GP F10 */
@@ -844,7 +850,7 @@ static void SlcdInit(void)
 #define __lcd_display_pin_init()
 #define __lcd_display_on()
 #define __lcd_display_off()
-#elif defined(CONFIG_JZ4760_LEPUS)/* board lepus */
+#elif defined(CONFIG_JZ4760_LEPUS) || defined(CONFIG_JZ4760B_LEPUS)/* board lepus */
 #define __lcd_display_pin_init() \
 do { \
 	__gpio_as_output(GPIO_LCD_VCC_EN_N);	 \

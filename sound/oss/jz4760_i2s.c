@@ -55,8 +55,8 @@
 #define FORCE_STOP			1
 #define PIPE_TRANS			1
 
-#define AUDIO_LOCK(lock, flags)		spin_lock_irqsave(lock, flags)
-#define AUDIO_UNLOCK(lock, flags)	spin_unlock_irqrestore(lock, flags)
+#define AUDIO_LOCK(lock, flags)		spin_lock_irqsave(&lock, flags)
+#define AUDIO_UNLOCK(lock, flags)	spin_unlock_irqrestore(&lock, flags)
 
 #define THIS_AUDIO_NODE(p)		list_entry(p, audio_node, list)
 #define ALIGN_PAGE_SIZE(x)		(((x) + PAGE_SIZE) / PAGE_SIZE * PAGE_SIZE)
@@ -183,6 +183,11 @@ static int audio_mix_modcnt = 0;
 static audio_node *last_read_node = NULL;
 static int g_play_first = 0;
 
+#ifdef CONFIG_JZ_EBOOK_HARD
+int audio_device_open = 0;
+volatile int audio_device_pm_state = 0;
+#endif
+
 /*
  * Debug functions
  */
@@ -291,12 +296,13 @@ void mixer_print_ioc_cmd(int cmd)
 //#ifdef REG_DEBUG
 void dump_aic_regs(const char *str)
 {
-	char *regname[] = {"aicfr","aiccr","aiccr1","aiccr2","i2scr","aicsr","acsr","i2ssr"};
+	char *regname[] = {"aicfr","aiccr","aiccr1","aiccr2","i2scr","aicsr","acsr","i2ssr",
+			   "accar", "accdr", "acsar", "acsdr", "i2sdiv", "aicdr"};
 	int i;
 	unsigned int addr;
 
 	printk("AIC regs dump, %s\n", str);
-	for (i = 0; i < 0x1c; i += 4) {
+	for (i = 0; i <= 0x34; i += 4) {
 		addr = 0xb0020000 + i;
 		printk("%s\t0x%08x -> 0x%08x\n", regname[i/4], addr, *(unsigned int *)addr);
 	}
@@ -662,8 +668,11 @@ static int jz_request_aic_dma(int dev_id, const char *dev_str,
 	}
 
 	// Open AIC_TX and AIC_RX
+#ifdef CONFIG_SOC_JZ4760
 	REG_DMAC_DMACKE(1) = 1 << (DMA_RX_CHAN - HALF_DMA_NUM) | 1 << (DMA_TX_CHAN - HALF_DMA_NUM);
-
+#else
+	REG_DMAC_DMACKS(1) = 1 << (DMA_RX_CHAN - HALF_DMA_NUM) | 1 << (DMA_TX_CHAN - HALF_DMA_NUM);
+#endif
 	return i;
 }
 
@@ -1096,7 +1105,10 @@ _L_AUDIO_CLOSE_EP_RET:
 
 int audio_resizemem_endpoint(audio_pipe *endpoint, unsigned int pagesize, unsigned int count)
 {
-	int ret = init_audio_node(&endpoint->mem, pagesize, count);
+	int ret;
+	if((endpoint->fragsize == pagesize)&&(endpoint->fragstotal == count))
+	return 1;//debug by wll
+	ret = init_audio_node(&endpoint->mem, pagesize, count);
 	if (ret) {
 		endpoint->fragsize = pagesize;
 		endpoint->fragstotal = count;
@@ -1356,6 +1368,14 @@ static int jz_i2s_ioctl_mixdev(struct inode *inode, struct file *file, unsigned 
 	long	val = 0;
 	int	ret, rc = 0;
 
+#ifdef CONFIG_JZ_EBOOK_HARD
+//	printk("DEBUG: %s, %d\n", __FUNCTION__, __LINE__);
+	/* add by qinbh, control the aic clock */
+	int reg = REG_CPM_CLKGR;
+//	__cpm_start_aic1();
+#endif
+
+
 	ENTER();
 
 	DPRINT_IOC("[mixer IOCTL]~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n");
@@ -1438,8 +1458,6 @@ static int jz_i2s_ioctl_mixdev(struct inode *inode, struct file *file, unsigned 
 		return put_user(val, (long *) arg);
 
 	case SOUND_MIXER_WRITE_MIC:
-
-		printk(">>>>>>>>>>>>>>>>>>>>>>>>>>>>>write mic\n");
 		ret = get_user(val, (long *) arg);
 		if ((val &= 0xff) >= 100) {
 			val = 100;
@@ -1537,6 +1555,12 @@ static int jz_i2s_ioctl_mixdev(struct inode *inode, struct file *file, unsigned 
 	}
 	audio_mix_modcnt++;
 
+#ifdef CONFIG_JZ_EBOOK_HARD
+//	printk("DEBUG: %s, %d\n", __FUNCTION__, __LINE__);
+	/* add by qinbh */
+	REG_CPM_CLKGR = reg;
+#endif
+
 	LEAVE();
 	return rc;
 }
@@ -1591,6 +1615,7 @@ static void jz_i2s_reinit_hw(struct i2s_codec *codec, int mode)
 	__i2s_disable_loopback();
 	__i2s_set_transmit_trigger(4);
 	__i2s_set_receive_trigger(3);
+	__i2s_send_rfirst();
 
 	LEAVE();
 }
@@ -2019,6 +2044,8 @@ static int jz_audio_release(struct inode *inode, struct file *file)
 {
 	struct jz_i2s_controller_info *controller = (struct jz_i2s_controller_info *) file->private_data;
 	int mode = 0;
+	int codec_closed = 0;
+
 
 	ENTER();
 
@@ -2031,23 +2058,36 @@ static int jz_audio_release(struct inode *inode, struct file *file)
 		return -ENODEV;
 	}
 	if ((file->f_mode & FMODE_READ) && controller->pin_endpoint) {
-		printk("Read mode, %s\n", __FUNCTION__);
+//		printk("Read mode, %s\n", __FUNCTION__);
 		mode |= CODEC_RMODE;
 		audio_close_endpoint(controller->pin_endpoint, FORCE_STOP);
 		controller->pin_endpoint = NULL;
 
 		__i2s_disable_receive_dma();
+		jz_codec_close(controller->i2s_codec, mode);
 		__i2s_disable_record();
 	}
 
 	if ((file->f_mode & FMODE_WRITE) && controller->pout_endpoint) {
-		printk("Write mode, %s\n", __FUNCTION__);
+//		printk("Write mode, %s\n", __FUNCTION__);
 		mode |= CODEC_WMODE;
 		audio_close_endpoint(controller->pout_endpoint, NOMAL_STOP);
 		controller->pout_endpoint = NULL;
 
 		__i2s_disable_transmit_dma();
+
+		jz_codec_close(controller->i2s_codec, mode);
+		__i2s_enable_replay();
+		msleep(1);
+
 		__i2s_disable_replay();
+		codec_closed = 1;
+
+
+#ifdef CONFIG_JZ_EBOOK_HARD
+//		printk("DEBUG: %s, %d\n", __FUNCTION__, __LINE__);
+		__gpio_clear_pin(GPIO_SPK_SHUD);
+#endif
 	}
 
 
@@ -2057,7 +2097,13 @@ static int jz_audio_release(struct inode *inode, struct file *file)
 
 	last_read_node = NULL;
 
-	jz_codec_close(controller->i2s_codec, mode);
+//	jz_codec_close(controller->i2s_codec, mode);
+
+#ifdef CONFIG_JZ_EBOOK_HARD
+//	printk("DEBUG: %s, %d\n", __FUNCTION__, __LINE__);
+//	__cpm_stop_aic1();
+	audio_device_open = 0;
+#endif
 
 	LEAVE();
 	return 0;
@@ -2075,6 +2121,10 @@ static int jz_audio_open(struct inode *inode, struct file *file)
 	if (controller == NULL) {
 		return -ENODEV;
 	}
+#ifdef CONFIG_JZ_EBOOK_HARD
+//	printk("DEBUG: %s, %d\n", __FUNCTION__, __LINE__);
+//	__cpm_start_aic1();
+#endif
 
 	if (controller->pin_endpoint || controller->pout_endpoint) {
 		reset = 0;
@@ -2116,12 +2166,23 @@ static int jz_audio_open(struct inode *inode, struct file *file)
 		codec->user_need_mono = 0;
 
 		set_controller_triger(controller, &in_endpoint, codec->record_codec_channel, codec->record_format);
+
+
 	}
 	if (mode & CODEC_WMODE) {
 		jz_codec_set_channels(codec, 2, CODEC_WMODE);
 		jz_codec_set_format(codec, 16, CODEC_WMODE);
 		jz_codec_set_speed(codec, 44100, CODEC_WMODE);
 		set_controller_triger(controller, &out_endpoint, codec->replay_codec_channel, codec->replay_format);
+#ifdef CONFIG_JZ_EBOOK_HARD
+//		printk("DEBUG: %s, %d\n", __FUNCTION__, __LINE__);
+		while (audio_device_pm_state == 1) schedule();
+		audio_device_open = 1;
+		if ((__gpio_get_pin(GPIO_HPONE_PLUG))) /* opposite logic with D21 */
+		{
+			__gpio_set_pin(GPIO_SPK_SHUD);
+		}
+#endif
 	}
 
 	DPRINT_IOC("============ default_codec record ===============\n"
@@ -2260,7 +2321,7 @@ static int jz_audio_ioctl(struct inode *inode, struct file *file, unsigned int c
 			rc = -EFAULT;
 		}
 
-		printk("\nSNDCTL_DSP_SETFMT ... set to %d\n", val);
+//		printk("\nSNDCTL_DSP_SETFMT ... set to %d\n", val);
 
 		if (val == AFMT_QUERY) {
 			if (mode & CODEC_RMODE) {
@@ -2580,14 +2641,18 @@ static ssize_t jz_audio_write(struct file *file, const char __user *buffer, size
 		// first play, trun on dac mute
 		codec_ioctrl(codec, CODEC_FIRST_OUTPUT, 0);
 		g_play_first = 1;
+		if (codec->audio_volume == 0)
+			codec_ioctrl(codec, CODEC_DAC_MUTE, 1);
 	}
 
 	ENTER();
 
-//	dump_dlv_regs(__FUNCTION__);
-//	dump_aic_regs(__FUNCTION__);
+	//dump_dlv_regs(__FUNCTION__);
+	//dump_aic_regs(__FUNCTION__);
 
-	DPRINT("write data count = %d\n", count);
+	// wll@20101020
+//	printk("===>enter %s: \n", __FUNCTION__);
+//	printk("write data count = %d\n", count);
 
 	while (count >= pout_endpoint->fragsize) {
 
@@ -2892,6 +2957,8 @@ static int jz_i2s_suspend(struct platform_device *pdev, pm_message_t state)
 {
 	int i;
 	struct i2s_codec *codec;
+	//audio_sync_endpoint(&out_endpoint);
+	//msleep(30);
 	for(i = 0;i < NR_I2S; i++){
 		codec = &the_codecs[i];
 		if (codec && codec->codecs_ioctrl) {
@@ -2899,14 +2966,7 @@ static int jz_i2s_suspend(struct platform_device *pdev, pm_message_t state)
 		}
 	}
 
-#if 0
-	__i2s_disable();
-	mdelay(5);
-	__i2s_disable_record();
-	__i2s_disable_replay();
-	__i2s_disable_loopback();
-#endif
-	printk("Aic and codec are suspended!\n");
+//	printk("Aic and codec are suspended!\n");
 	return 0;
 }
 
@@ -2975,6 +3035,13 @@ static int __init init_jz_i2s(struct platform_device *pdev)
 	int fragsize;
 	int fragstotal;
 
+	printk("===>enter %s\n", __func__);
+
+#ifdef CONFIG_JZ_EBOOK_HARD
+//	printk("DEBUG: %s, %d\n", __FUNCTION__, __LINE__);
+//	__cpm_start_aic1();
+#endif
+
 	cpm_start_clock(CGM_AIC);
 
 	REG_AIC_I2SCR |= AIC_I2SCR_ESCLK;
@@ -3010,6 +3077,12 @@ static int __init init_jz_i2s(struct platform_device *pdev)
 
 	audio_init_endpoint(&out_endpoint, fragsize, fragstotal);
 	audio_init_endpoint(&in_endpoint, fragsize, fragstotal);
+
+#ifdef CONFIG_JZ_EBOOK_HARD
+//	printk("DEBUG: %s, %d\n", __FUNCTION__, __LINE__);
+//	__cpm_stop_aic1();
+	audio_device_open = 0;
+#endif
 
 	printk("JZ I2S OSS audio driver initialized\n");
 
